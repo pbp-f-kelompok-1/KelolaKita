@@ -23,5 +23,3 @@ class EmailValidationMixin:
         if users.exists():
             raise serializers.ValidationError("Email ini sudah digunakan oleh akun lain.")
         return email
-
-

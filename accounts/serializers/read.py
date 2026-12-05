@@ -33,5 +33,3 @@ class AccountReadSerializer(serializers.Serializer):
             # A broken account must be repaired explicitly, never during a GET.
             raise serializers.ValidationError({"profile": ["Account profile is missing."]})
         return ProfileReadSerializer(profile).data
-
-

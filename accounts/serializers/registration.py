@@ -46,5 +46,3 @@ class RegistrationSerializer(StrictFieldsMixin, EmailValidationMixin, serializer
 
     def to_representation(self, instance):
         return AccountReadSerializer(instance).data
-
-
