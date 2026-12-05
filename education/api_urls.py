@@ -36,7 +36,14 @@ class ArticleList(PublicReadAPI, generics.ListAPIView):
     pagination_class = EducationPagination
 
     def get_queryset(self):
-        return Article.objects.published().order_by("-published_at", "-pk")
+        queryset = Article.objects.published()
+        query = self.request.query_params.get("q", "").strip()[:100]
+        category = self.request.query_params.get("category", "").strip()
+        if query:
+            queryset = queryset.filter(title__icontains=query)
+        if category in Article.Category.values:
+            queryset = queryset.filter(category=category)
+        return queryset.order_by("-published_at", "-pk")
 
 
 class ArticleDetail(PublicReadAPI, generics.RetrieveAPIView):

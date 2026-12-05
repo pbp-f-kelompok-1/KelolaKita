@@ -11,7 +11,16 @@ class ArticleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Article
-        fields = ("slug", "title", "summary", "category_label", "read_minutes", "cover_url")
+        fields = (
+            "slug",
+            "title",
+            "summary",
+            "category",
+            "category_label",
+            "published_at",
+            "read_minutes",
+            "cover_url",
+        )
 
 
 class ArticleDetailSerializer(ArticleSerializer):
