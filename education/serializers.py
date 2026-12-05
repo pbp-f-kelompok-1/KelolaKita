@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from Location.models import Location
 from education.models import Article, Distribution, Event
 
 
@@ -51,7 +52,35 @@ class EventSerializer(serializers.ModelSerializer):
 
 class DistributionSerializer(serializers.ModelSerializer):
     destination_name = serializers.CharField(source="destination.name")
+    destination_category = serializers.CharField(source="destination.get_category_display")
 
     class Meta:
         model = Distribution
-        fields = ("id", "item_name", "quantity", "distributed_at", "destination_name")
+        fields = (
+            "id",
+            "item_name",
+            "description",
+            "quantity",
+            "distributed_at",
+            "destination_name",
+            "destination_category",
+        )
+
+
+class PartnerLocationSerializer(serializers.ModelSerializer):
+    category_label = serializers.CharField(source="get_category_display")
+
+    class Meta:
+        model = Location
+        fields = (
+            "id",
+            "name",
+            "category",
+            "category_label",
+            "description",
+            "address",
+            "city",
+            "province",
+            "open_hours",
+            "contact_person",
+        )
