@@ -15,13 +15,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from Location.models import Location
-from education.models import Article
+from education.models import Article, Distribution, Event
 from education.serializers import (
     ArticleDetailSerializer,
     ArticleSerializer,
     DistributionSerializer,
     EventSerializer,
     PartnerLocationSerializer,
+    StaffArticleSerializer,
+    StaffDistributionSerializer,
+    StaffEventSerializer,
     StaffLocationOptionSerializer,
 )
 from education.views import public_distributions, published_events
@@ -190,6 +193,7 @@ class StaffStatusView(CredentialedCorsMixin, APIView):
 
 class StaffLocationList(StaffAPI, generics.ListAPIView):
     serializer_class = StaffLocationOptionSerializer
+    pagination_class = None
 
     def get_queryset(self):
         scope = self.request.query_params.get("scope", "").strip()
@@ -208,3 +212,48 @@ class StaffLocationList(StaffAPI, generics.ListAPIView):
         if include_id is not None:
             active_filter |= Q(pk=include_id)
         return base.filter(active_filter).order_by("name", "pk")
+
+
+class StaffArticleListCreate(StaffAPI, generics.ListCreateAPIView):
+    serializer_class = StaffArticleSerializer
+    pagination_class = EducationPagination
+
+    def get_queryset(self):
+        return Article.objects.all().order_by("-updated_at", "-pk")
+
+
+class StaffArticleDetail(StaffAPI, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StaffArticleSerializer
+
+    def get_queryset(self):
+        return Article.objects.all()
+
+
+class StaffEventListCreate(StaffAPI, generics.ListCreateAPIView):
+    serializer_class = StaffEventSerializer
+    pagination_class = EducationPagination
+
+    def get_queryset(self):
+        return Event.objects.select_related("location").order_by("start_at", "pk")
+
+
+class StaffEventDetail(StaffAPI, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StaffEventSerializer
+
+    def get_queryset(self):
+        return Event.objects.select_related("location")
+
+
+class StaffDistributionListCreate(StaffAPI, generics.ListCreateAPIView):
+    serializer_class = StaffDistributionSerializer
+    pagination_class = EducationPagination
+
+    def get_queryset(self):
+        return Distribution.objects.select_related("destination").order_by("-created_at", "-pk")
+
+
+class StaffDistributionDetail(StaffAPI, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StaffDistributionSerializer
+
+    def get_queryset(self):
+        return Distribution.objects.select_related("destination")

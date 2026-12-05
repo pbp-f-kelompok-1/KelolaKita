@@ -7,6 +7,12 @@ from education.api_views import (
     EventDetail,
     EventList,
     PartnerList,
+    StaffArticleDetail,
+    StaffArticleListCreate,
+    StaffDistributionDetail,
+    StaffDistributionListCreate,
+    StaffEventDetail,
+    StaffEventListCreate,
     StaffLocationList,
     StaffStatusView,
 )
@@ -20,4 +26,10 @@ urlpatterns = [
     path("partners/", PartnerList.as_view(), name="education_api_partners"),
     path("staff/status/", StaffStatusView.as_view(), name="education_api_staff_status"),
     path("staff/locations/", StaffLocationList.as_view(), name="education_api_staff_locations"),
+    path("manage/articles/", StaffArticleListCreate.as_view(), name="education_api_manage_articles"),
+    path("manage/articles/<int:pk>/", StaffArticleDetail.as_view(), name="education_api_manage_article"),
+    path("manage/events/", StaffEventListCreate.as_view(), name="education_api_manage_events"),
+    path("manage/events/<int:pk>/", StaffEventDetail.as_view(), name="education_api_manage_event"),
+    path("manage/distributions/", StaffDistributionListCreate.as_view(), name="education_api_manage_distributions"),
+    path("manage/distributions/<int:pk>/", StaffDistributionDetail.as_view(), name="education_api_manage_distribution"),
 ]
