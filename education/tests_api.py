@@ -44,3 +44,21 @@ class EducationAPITests(TestCase):
             [row["id"] for row in self.client.get(self.base + "distributions/").json()["results"]],
             [delivered.pk],
         )
+
+    def test_forwarded_https_normalizes_cover_and_pagination_urls(self):
+        article = make_article()
+        response = self.client.get(
+            self.base + "articles/",
+            HTTP_X_FORWARDED_PROTO="https",
+            HTTP_HOST="rafa-darussalam-kelolakita.pws.cs.ui.ac.id",
+        )
+        self.assertEqual(response.status_code, 200)
+        cover_url = response.json()["results"][0]["cover_url"]
+        self.assertTrue(cover_url.startswith("https://"), cover_url)
+        detail = self.client.get(
+            f"{self.base}articles/{article.slug}/",
+            HTTP_X_FORWARDED_PROTO="https",
+            HTTP_HOST="rafa-darussalam-kelolakita.pws.cs.ui.ac.id",
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertTrue(detail.json()["cover_url"].startswith("https://"))

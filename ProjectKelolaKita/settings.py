@@ -38,6 +38,7 @@ ALLOWED_HOSTS = [
 CSRF_TRUSTED_ORIGINS = [
     "https://rafa-darussalam-kelolakita.pws.cs.ui.ac.id",
 ]
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 PRODUCTION = os.getenv('PRODUCTION', 'False').lower() == 'true'
 
 
