@@ -25,6 +25,12 @@ class CsrfFailure(exceptions.APIException):
     default_code = "csrf_failed"
 
 
+class AccountIntegrityError(exceptions.APIException):
+    status_code = 500
+    default_detail = "Account data is unavailable."
+    default_code = "account_integrity_error"
+
+
 def require_csrf(request):
     """SessionAuthentication skips CSRF for anonymous requests; public writes cannot."""
     django_request = request._request
