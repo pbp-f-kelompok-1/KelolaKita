@@ -1,6 +1,6 @@
 # Accounts API contract
 
-Namespace: `/api/v1/accounts/`. The first six routes below are implemented. Password change and deactivation remain planned and unavailable.
+Namespace: `/api/v1/accounts/`. The first seven routes below are implemented. Account deactivation remains planned and unavailable.
 
 | Method | Path | Status | Purpose | Success |
 | --- | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Namespace: `/api/v1/accounts/`. The first six routes below are implemented. Pass
 | POST | `logout/` | Implemented | Invalidate current session | 204 |
 | GET | `me/` | Implemented | Read own account | 200 |
 | PATCH | `me/` | Implemented | Update own allowed fields | 200 |
-| POST | `me/password/` | Planned | Change own password | Pending policy |
+| POST | `me/password/` | Implemented | Change own password | 204 |
 | POST | `me/deactivate/` | Planned | Deactivate own account | Pending policy |
 
 ## JSON representation
@@ -65,6 +65,20 @@ Registration follows the existing website and establishes a session. It uses Dja
 
 Logout requires the authenticated session and current CSRF token. It returns HTTP 204 with an empty body, flushes the current server session, and leaves other users' sessions untouched. Anonymous, expired, and repeated logout requests return HTTP 403 `authentication_required`. Flutter must clear its locally stored session and CSRF credentials after successful logout and bootstrap again before another unsafe request.
 
+### Password change
+
+`POST me/password/` requires the authenticated Django session, current CSRF cookie, `X-CSRFToken` header, and `Content-Type: application/json`. It changes only the signed-in account. Send exactly these fields:
+
+```json
+{"current_password":"SandiKuat!2026","new_password":"SandiBaru!2026","new_password_confirmation":"SandiBaru!2026"}
+```
+
+All three fields are required, string-only, and write-only. Password whitespace is preserved. The current password must match, the new password must differ, confirmation must match, and the new password must pass Django's configured validators using the current user. Unknown fields and client-supplied account IDs are rejected. Success is HTTP 204 with no body. Incorrect current password returns HTTP 400, for example `{"code":"validation_error","errors":{"current_password":["Current password is incorrect."]}}`. Weak passwords and confirmation failures use the same field-keyed `validation_error` structure. Anonymous or expired sessions receive HTTP 403 `authentication_required`; missing or invalid CSRF credentials on an authenticated request receive HTTP 403 `csrf_failed`.
+
+Django's password hasher stores the new password. A conditional database update prevents a request validated against an older hash from overwriting a newer password change; a stale request receives a `current_password` validation error. The current session remains authenticated through `update_session_auth_hash()`, which rotates its session key. Other sessions with the previous authentication hash lose authenticated access when used; this endpoint does not delete all their stored session rows. The CSRF cookie is unchanged, and the existing token remains usable. Browser-close or 14-day remember-me expiry remains unchanged. Future login with the old password fails; the new password succeeds. Other users' sessions are unaffected.
+
+For Flutter, send the current cookies and CSRF header, replace the stored session cookie with the updated response cookie, and keep the user signed in after confirmed HTTP 204. Never persist or log passwords. Disable duplicate submissions, then clear password fields after confirmed success. Treat transport failure as an uncertain outcome: do not assume the password changed, and check account/session state before retrying. Handle expired sessions through the existing `authentication_required` flow.
+
 Username uses Django's Unicode username validator, a 150 character limit, and database uniqueness. Names are required and limited to 150 characters. Email is required, valid, limited to 254 characters, trimmed and lowercased; an existing email is rejected case insensitively. Passwords must match and pass configured Django password validators. Password values are write only and absent from responses. Unknown fields, including `role`, `points`, `is_staff`, and `is_superuser`, are rejected. Username uniqueness is also handled at database write time. Case insensitive email uniqueness is currently an application check, not a database guarantee against concurrent writers.
 
 GET `me/` requires the Django session cookie and no request body. Anonymous, expired, or inactive sessions receive HTTP 403 `{"code":"authentication_required","detail":"Authentication required."}`. The response is private JSON with `Cache-Control: no-store`. To restore a session after restarting Flutter, persist the session cookie in the native cookie store and call GET `me/`; credentials need not be sent again while the session remains valid.
@@ -93,4 +107,4 @@ Use Django session cookies, shared with existing authenticated web and DRF modul
 
 Registration and login rotate CSRF credentials through Django's `login()`. Flutter must use the fresh token returned in the success body or call `GET csrf/` again after login before another unsafe request. The old token is invalid after rotation. Logout invalidates the current server session; a later authenticated request fails. Other modules can continue using the same authenticated Django session and their own permissions. No token authentication or unrestricted cross origin access is used.
 
-Password change input, reauthentication, session revocation policy, deactivation lifecycle, cookie attributes and cross origin deployment details remain unresolved for subsequent sections. Hard deletion is not proposed because related records would cascade.
+Account deactivation lifecycle, cookie attributes, and cross origin deployment details remain unresolved for subsequent sections. Hard deletion is not proposed because related records would cascade.
