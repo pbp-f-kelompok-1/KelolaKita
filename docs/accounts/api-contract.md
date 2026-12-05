@@ -1,6 +1,6 @@
 # Accounts API contract
 
-Namespace: `/api/v1/accounts/`. The first four routes below are implemented in Section 02B. The remaining routes are planned and unavailable.
+Namespace: `/api/v1/accounts/`. The first six routes below are implemented. Password change and deactivation remain planned and unavailable.
 
 | Method | Path | Status | Purpose | Success |
 | --- | --- | --- | --- | --- |
@@ -8,14 +8,14 @@ Namespace: `/api/v1/accounts/`. The first four routes below are implemented in S
 | POST | `register/` | Implemented | Create ordinary user and profile, then sign in | 201 |
 | POST | `login/` | Implemented | Sign in | 200 |
 | POST | `logout/` | Implemented | Invalidate current session | 204 |
-| GET | `me/` | Planned | Read own account | 200 |
-| PATCH | `me/` | Planned | Update own allowed fields | 200 |
+| GET | `me/` | Implemented | Read own account | 200 |
+| PATCH | `me/` | Implemented | Update own allowed fields | 200 |
 | POST | `me/password/` | Planned | Change own password | Pending policy |
 | POST | `me/deactivate/` | Planned | Deactivate own account | Pending policy |
 
 ## JSON representation
 
-Successful registration and login return an `account` object (and a separate `csrf_token`). Planned GET/PATCH `me/` should use the same account shape:
+Successful registration and login return an `account` object and a separate `csrf_token`. GET and PATCH `me/` return `{"account": {...}}` with this same account shape, without a `csrf_token` field:
 
 ```json
 {
@@ -39,7 +39,7 @@ Successful registration and login return an `account` object (and a separate `cs
 }
 ```
 
-`id`, `username`, `full_name`, `is_active`, `role`, `points`, and `updated_at` are read only in profile updates. Role values are exactly `user`, `manager`, and `partner`. Optional contact fields use empty strings when unset; `updated_at` is an ISO 8601 timestamp with timezone. A missing profile is an account integrity error, not an invitation to create one during a read. Views must select `request.user`, never a client supplied account ID.
+`id`, `username`, `full_name`, `is_active`, `role`, `points`, and `updated_at` are read only in profile updates. Role values are exactly `user`, `manager`, and `partner`. Optional contact fields use empty strings when unset; `updated_at` is an ISO 8601 timestamp with timezone. A missing profile returns HTTP 500 with `{"code":"account_integrity_error","detail":"Account data is unavailable."}`; GET does not create one. GET and PATCH select `request.user`, never a client supplied account ID.
 
 ## Requests and validation
 
@@ -67,13 +67,17 @@ Logout requires the authenticated session and current CSRF token. It returns HTT
 
 Username uses Django's Unicode username validator, a 150 character limit, and database uniqueness. Names are required and limited to 150 characters. Email is required, valid, limited to 254 characters, trimmed and lowercased; an existing email is rejected case insensitively. Passwords must match and pass configured Django password validators. Password values are write only and absent from responses. Unknown fields, including `role`, `points`, `is_staff`, and `is_superuser`, are rejected. Username uniqueness is also handled at database write time. Case insensitive email uniqueness is currently an application check, not a database guarantee against concurrent writers.
 
-PATCH `me/` accepts any subset of `first_name`, `last_name`, `email`, `phone_number`, `address`, and `avatar_url`:
+GET `me/` requires the Django session cookie and no request body. Anonymous, expired, or inactive sessions receive HTTP 403 `{"code":"authentication_required","detail":"Authentication required."}`. The response is private JSON with `Cache-Control: no-store`. To restore a session after restarting Flutter, persist the session cookie in the native cookie store and call GET `me/`; credentials need not be sent again while the session remains valid.
+
+PATCH `me/` requires the session cookie, current CSRF cookie, `X-CSRFToken` header, and `Content-Type: application/json`. It accepts any subset of `first_name`, `last_name`, `email`, `phone_number`, `address`, and `avatar_url`:
 
 ```json
 {"first_name":"Rayna","phone_number":"08123456789","avatar_url":"https://example.com/avatar.png"}
 ```
 
-Omitted values remain unchanged. Names and email cannot be blank. Phone may be empty and is limited to 20 characters. Address may be empty. Avatar may be empty or an HTTP(S) URL of at most 200 characters; validation does not fetch it. Existing email can be retained. User and profile writes are atomic. Unknown or protected fields are rejected, including `id`, `username`, `password`, `role`, `points`, `is_active`, and administrative flags. Future views must enforce ownership and authentication in addition to serializer validation.
+Omitted values remain unchanged. An empty `{}` PATCH returns 200 with the unchanged account and does not update `updated_at`. Names and email cannot be blank. Phone and address may be cleared with `""`; avatar may also be cleared with `""`. Phone is limited to 20 characters. Avatar must otherwise be an HTTP(S) URL of at most 200 characters; validation does not fetch it. Existing email can be retained; email is trimmed and lowercased. User and profile writes are atomic. Unknown or protected fields are rejected, including `id`, `user_id`, `username`, `password`, nested `profile`, `role`, `points`, `is_active`, `updated_at`, and administrative flags. Query parameters do not select a different account.
+
+For example, `PATCH {"first_name":"Rayna","phone_number":"08123456789"}` returns HTTP 200 with the updated `account` envelope shown above. A duplicate email returns HTTP 400, `{"code":"validation_error","errors":{"email":["Email ini sudah digunakan oleh akun lain."]}}`. A missing or incorrect CSRF token on an authenticated PATCH returns HTTP 403, `{"code":"csrf_failed","detail":"CSRF validation failed."}`. Validation failures do not persist partial User or Profile changes.
 
 Validation failures should be HTTP 400 with field keyed arrays, for example:
 
@@ -81,7 +85,7 @@ Validation failures should be HTTP 400 with field keyed arrays, for example:
 {"errors":{"email":["Email ini sudah digunakan oleh akun lain."]},"code":"validation_error"}
 ```
 
-Implemented account API errors use `{"code":"...","detail":"..."}` except validation, which uses `{"code":"validation_error","errors":{"field":["message"]}}`. Codes and statuses: `validation_error` (400), `malformed_request` (400), `authentication_required` (403), `invalid_credentials` (403), `csrf_failed` (403), `permission_denied` (403), `already_authenticated` (409), and `method_not_allowed` (405). DRF session authentication returns 403 rather than 401 for unauthenticated requests because it does not provide an authentication challenge header. Invalid username, wrong password, and inactive account share the same generic credential error. Network failures have no Django HTTP response. Unexpected server errors are not presented as successful API responses.
+Implemented account API errors use `{"code":"...","detail":"..."}` except validation, which uses `{"code":"validation_error","errors":{"field":["message"]}}`. Codes and statuses: `validation_error` (400), `malformed_request` (400), `authentication_required` (403), `invalid_credentials` (403), `csrf_failed` (403), `permission_denied` (403), `already_authenticated` (409), `method_not_allowed` (405), and `account_integrity_error` (500 for a missing profile). DRF session authentication returns 403 rather than 401 for unauthenticated requests because it does not provide an authentication challenge header. Invalid username, wrong password, and inactive account share the same generic credential error. Network failures have no Django HTTP response. Unexpected server errors are not presented as successful API responses.
 
 ## Session and CSRF flow
 
