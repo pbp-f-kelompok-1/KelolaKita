@@ -20,12 +20,14 @@ class AccountClosureBlocked(APIException):
     default_code = "account_closure_blocked"
 
 
-def check_deactivation_eligibility(user):
+def check_deactivation_eligibility(user, profile=None):
     """Conservative account policy; schedule completion has no model status."""
-    try:
-        role = user.profile.role
-    except ObjectDoesNotExist as exc:
-        raise AccountIntegrityError() from exc
+    if profile is None:
+        try:
+            profile = user.profile
+        except ObjectDoesNotExist as exc:
+            raise AccountIntegrityError() from exc
+    role = profile.role
     if role != Profile.Role.USER or user.is_staff or user.is_superuser:
         raise SelfServiceClosureDenied()
     if Pemeriksaan.objects.filter(pengguna=user, kategori_penanganan="Menunggu").exists():
