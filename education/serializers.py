@@ -30,10 +30,23 @@ class ArticleDetailSerializer(ArticleSerializer):
 
 class EventSerializer(serializers.ModelSerializer):
     location_name = serializers.CharField(source="location.name")
+    location_address = serializers.CharField(source="location.address")
+    location_city = serializers.CharField(source="location.city")
+    location_category = serializers.CharField(source="location.get_category_display")
 
     class Meta:
         model = Event
-        fields = ("id", "title", "start_at", "location_name")
+        fields = (
+            "id",
+            "title",
+            "description",
+            "start_at",
+            "end_at",
+            "location_name",
+            "location_address",
+            "location_city",
+            "location_category",
+        )
 
 
 class DistributionSerializer(serializers.ModelSerializer):

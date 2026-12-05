@@ -62,6 +62,13 @@ class EventList(PublicReadAPI, generics.ListAPIView):
         return published_events().filter(start_at__gte=timezone.now()).order_by("start_at", "pk")
 
 
+class EventDetail(PublicReadAPI, generics.RetrieveAPIView):
+    serializer_class = EventSerializer
+
+    def get_queryset(self):
+        return published_events()
+
+
 class DistributionList(PublicReadAPI, generics.ListAPIView):
     serializer_class = DistributionSerializer
     pagination_class = EducationPagination
@@ -74,5 +81,6 @@ urlpatterns = [
     path("articles/", ArticleList.as_view(), name="education_api_articles"),
     path("articles/<slug:slug>/", ArticleDetail.as_view(), name="education_api_article"),
     path("events/", EventList.as_view(), name="education_api_events"),
+    path("events/<int:pk>/", EventDetail.as_view(), name="education_api_event"),
     path("distributions/", DistributionList.as_view(), name="education_api_distributions"),
 ]
