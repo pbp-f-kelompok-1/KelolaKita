@@ -180,6 +180,27 @@ def _session_datetime(tanggal, sesi, edge="start"):
     return timezone.make_aware(datetime.datetime.combine(tanggal, clock))
 
 
+def _change_cutoff(booking):
+    """Batas akhir `booking` boleh diubah/dibatalkan: 12 jam sebelum sesi dimulai."""
+    start_dt = _session_datetime(booking.tanggal, booking.sesi, "start")
+    return start_dt - datetime.timedelta(hours=CANCEL_CUTOFF_HOURS)
+
+
+def _booking_status(booking, now=None):
+    """Status tampilan jadwal: `selesai`, `terkunci`, atau `terjadwal`.
+
+    `terkunci` berarti sesi belum berakhir tetapi sudah melewati batas
+    ubah/batal; hanya status `terjadwal` yang masih boleh diubah/dibatalkan.
+    Dipakai halaman riwayat web dan API jadwal (`Schedule/api_views.py`).
+    """
+    now = now or timezone.now()
+    if now > _session_datetime(booking.tanggal, booking.sesi, "end"):
+        return "selesai"
+    if now > _change_cutoff(booking):
+        return "terkunci"
+    return "terjadwal"
+
+
 @login_required
 def show_schedule(request):
     """Halaman penjadwalan penyetoran/penjemputan barang (modul Penyetoran & Penjemputan).
@@ -301,15 +322,7 @@ def schedule_list(request):
 
     rows = []
     for booking in bookings:
-        start_dt = _session_datetime(booking.tanggal, booking.sesi, "start")
-        end_dt = _session_datetime(booking.tanggal, booking.sesi, "end")
-        cutoff_dt = start_dt - datetime.timedelta(hours=CANCEL_CUTOFF_HOURS)
-        if now > end_dt:
-            status = "selesai"
-        elif now > cutoff_dt:
-            status = "terkunci"
-        else:
-            status = "terjadwal"
+        status = _booking_status(booking, now)
         rows.append({
             "booking": booking,
             "status": status,
@@ -343,9 +356,7 @@ def cancel_schedule(request, pk):
     booking = get_object_or_404(_owned_bookings(request.user), pk=pk)
     is_ajax = _is_ajax(request)
     if request.method == "POST":
-        start_dt = _session_datetime(booking.tanggal, booking.sesi, "start")
-        cutoff_dt = start_dt - datetime.timedelta(hours=CANCEL_CUTOFF_HOURS)
-        if timezone.now() > cutoff_dt:
+        if timezone.now() > _change_cutoff(booking):
             message = "Jadwal ini sudah melewati batas waktu pembatalan (12 jam sebelum sesi)."
             if is_ajax:
                 return JsonResponse({"success": False, "message": message}, status=400)
@@ -391,9 +402,7 @@ def edit_schedule(request, pk):
     """
     booking = get_object_or_404(_owned_bookings(request.user), pk=pk)
 
-    start_dt = _session_datetime(booking.tanggal, booking.sesi, "start")
-    cutoff_dt = start_dt - datetime.timedelta(hours=CANCEL_CUTOFF_HOURS)
-    if timezone.now() > cutoff_dt:
+    if timezone.now() > _change_cutoff(booking):
         messages.error(request, "Jadwal ini sudah melewati batas waktu pengubahan (12 jam sebelum sesi).")
         return redirect("schedule_list")
 
