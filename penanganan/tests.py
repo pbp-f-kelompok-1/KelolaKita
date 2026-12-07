@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -9,10 +10,12 @@ from accounts.models import Profile
 from penanganan.forms import EditPengajuanForm, PengajuanForm
 from penanganan.models import FotoBarang, Pemeriksaan
 from penanganan.permissions import (
+    CanAccessSubmissionApi,
     CanDeleteDepositRequest,
     CanSubmitDepositRequest,
     CanViewInspectionResults,
     IsManager,
+    user_has_role,
 )
 
 
@@ -41,14 +44,12 @@ class AnonymousPenangananApiTests(TestCase):
             args=[self.submission.pk],
         )
 
-    def test_anonymous_user_can_read_list_and_detail(self):
+    def test_anonymous_user_cannot_read_list_or_detail(self):
         list_response = self.client.get(self.list_url)
         detail_response = self.client.get(self.detail_url)
 
-        self.assertEqual(list_response.status_code, 200)
-        self.assertEqual(detail_response.status_code, 200)
-        self.assertEqual(list_response.json()[0]["id"], str(self.submission.pk))
-        self.assertEqual(detail_response.json()["id"], str(self.submission.pk))
+        self.assertEqual(list_response.status_code, 403)
+        self.assertEqual(detail_response.status_code, 403)
 
     def test_anonymous_user_cannot_write_to_list_or_detail(self):
         self.assertEqual(self.client.post(self.list_url).status_code, 403)
@@ -59,6 +60,113 @@ class AnonymousPenangananApiTests(TestCase):
         self.assertTrue(
             Pemeriksaan.objects.filter(pk=self.submission.pk).exists()
         )
+
+    def test_non_managers_only_read_their_own_submissions(self):
+        all_submission_ids = {str(self.submission.pk)}
+
+        for role in (Profile.Role.USER, Profile.Role.PARTNER):
+            with self.subTest(role=role):
+                account = User.objects.create_user(
+                    username=f"api_{role.value}"
+                )
+                account.profile.role = role
+                account.profile.save()
+                own_submission = Pemeriksaan.objects.create(
+                    pengguna=account,
+                    nama_barang=f"Barang {role.value}",
+                    kategori_barang="Elektronik",
+                    kondisi_barang="Layak pakai",
+                )
+                all_submission_ids.add(str(own_submission.pk))
+                own_detail_url = reverse(
+                    "penanganan_api:api_v1_pengajuan_detail",
+                    args=[own_submission.pk],
+                )
+                self.client.force_login(account)
+
+                list_response = self.client.get(self.list_url)
+                own_detail_response = self.client.get(own_detail_url)
+                foreign_detail_response = self.client.get(self.detail_url)
+
+                self.assertEqual(list_response.status_code, 200)
+                self.assertEqual(
+                    {item["id"] for item in list_response.json()},
+                    {str(own_submission.pk)},
+                )
+                self.assertEqual(own_detail_response.status_code, 200)
+                self.assertEqual(foreign_detail_response.status_code, 404)
+
+        manager = User.objects.create_user(username="api_manager")
+        manager.profile.role = Profile.Role.MANAGER
+        manager.profile.save()
+        self.client.force_login(manager)
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in list_response.json()},
+            all_submission_ids,
+        )
+        self.assertEqual(detail_response.status_code, 200)
+
+    def test_authenticated_user_without_profile_is_denied(self):
+        account = User.objects.create_user(username="api_no_profile")
+        self.client.force_login(account)
+        account.profile.delete()
+
+        self.assertEqual(self.client.get(self.list_url).status_code, 403)
+
+    def test_only_managers_can_write_through_the_api(self):
+        for role in (Profile.Role.USER, Profile.Role.PARTNER):
+            account = User.objects.create_user(
+                username=f"api_writer_{role.value}"
+            )
+            account.profile.role = role
+            account.profile.save()
+            self.client.force_login(account)
+
+            with self.subTest(role=role, method="POST"):
+                self.assertEqual(
+                    self.client.post(self.list_url).status_code,
+                    403,
+                )
+            for method in (self.client.put, self.client.patch, self.client.delete):
+                with self.subTest(role=role, method=method.__name__):
+                    self.assertEqual(method(self.detail_url).status_code, 403)
+
+        manager = User.objects.create_user(username="api_manager_writer")
+        manager.profile.role = Profile.Role.MANAGER
+        manager.profile.save()
+        self.client.force_login(manager)
+
+        payload = {
+            "nama_barang": "Barang baru",
+            "kategori_barang": "Elektronik",
+            "kondisi_barang": "Layak pakai",
+        }
+        self.assertEqual(
+            self.client.post(self.list_url, payload).status_code,
+            201,
+        )
+        self.assertEqual(
+            self.client.put(
+                self.detail_url,
+                data=json.dumps(payload),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.patch(
+                self.detail_url,
+                data=json.dumps({"nama_barang": "Barang diperbarui"}),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.delete(self.detail_url).status_code, 204)
 
 
 class PenangananPermissionTests(TestCase):
@@ -85,6 +193,7 @@ class PenangananPermissionTests(TestCase):
         self.can_submit = CanSubmitDepositRequest()
         self.can_view = CanViewInspectionResults()
         self.is_manager = IsManager()
+        self.api_permission = CanAccessSubmissionApi()
 
     def request(self, method, user=None):
         request = getattr(RequestFactory(), method.lower())("/")
@@ -106,6 +215,64 @@ class PenangananPermissionTests(TestCase):
         self.assertFalse(
             self.can_delete.has_permission(self.request("DELETE"), None)
         )
+
+    def test_submission_api_role_and_method_matrix(self):
+        for role in Profile.Role:
+            account = User.objects.create_user(
+                username=f"api_permission_{role.value}"
+            )
+            account.profile.role = role
+            account.profile.save()
+
+            with self.subTest(role=role, method="GET"):
+                self.assertTrue(
+                    self.api_permission.has_permission(
+                        self.request("GET", account),
+                        None,
+                    )
+                )
+
+            for method in ("POST", "PUT", "PATCH", "DELETE"):
+                with self.subTest(role=role, method=method):
+                    self.assertEqual(
+                        self.api_permission.has_permission(
+                            self.request(method, account),
+                            None,
+                        ),
+                        role == Profile.Role.MANAGER,
+                    )
+
+    def test_submission_api_denies_anonymous_and_missing_profiles(self):
+        for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+            with self.subTest(user="anonymous", method=method):
+                self.assertFalse(
+                    self.api_permission.has_permission(
+                        self.request(method),
+                        None,
+                    )
+                )
+
+        account_without_profile = User.objects.create_user(
+            username="permission_no_profile"
+        )
+        account_without_profile.profile.delete()
+
+        self.assertFalse(
+            user_has_role(
+                account_without_profile,
+                Profile.Role.USER,
+                Profile.Role.MANAGER,
+                Profile.Role.PARTNER,
+            )
+        )
+        for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+            with self.subTest(user="missing_profile", method=method):
+                self.assertFalse(
+                    self.api_permission.has_permission(
+                        self.request(method, account_without_profile),
+                        None,
+                    )
+                )
 
     def test_user_can_submit_and_delete_only_owned_pending_requests(self):
         self.assertTrue(
@@ -414,22 +581,16 @@ class EditPengajuanFormTests(TestCase):
 
 
 class DaftarPengajuanNavigationTests(TestCase):
-    def test_anonymous_user_can_view_all_submissions(self):
-        user = User.objects.create_user(username="warga")
-        submission = Pemeriksaan.objects.create(
-            pengguna=user,
-            nama_barang="Barang publik",
-            kategori_barang="Elektronik",
-            kondisi_barang="Layak pakai",
+    def test_anonymous_user_is_redirected_to_login_when_viewing_submissions(self):
+        list_url = reverse("penanganan:daftar_pengajuan")
+
+        response = self.client.get(list_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={list_url}",
+            fetch_redirect_response=False,
         )
-
-        response = self.client.get(reverse("penanganan:daftar_pengajuan"))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, submission.nama_barang)
-        self.assertNotContains(response, reverse("penanganan:tambah_pengajuan"))
-        self.assertNotContains(response, reverse("penanganan:periksa_pengajuan", args=[submission.pk]))
-        self.assertNotContains(response, reverse("penanganan:edit_pengajuan", args=[submission.pk]))
 
     def test_anonymous_user_is_redirected_to_login_when_submitting_item(self):
         submit_url = reverse("penanganan:tambah_pengajuan")
