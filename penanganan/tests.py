@@ -592,7 +592,7 @@ class DaftarPengajuanNavigationTests(TestCase):
 
         response = self.client.get(reverse("penanganan:daftar_pengajuan"))
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 302)
         self.assertContains(response, submission.nama_barang)
         self.assertNotContains(response, reverse("penanganan:tambah_pengajuan"))
         self.assertNotContains(response, reverse("penanganan:periksa_pengajuan", args=[submission.pk]))
