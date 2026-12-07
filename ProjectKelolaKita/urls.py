@@ -55,6 +55,7 @@ urlpatterns = [
     ),
 
     path('jadwal/', include('Schedule.urls')),
+    path('api/v1/jadwal/', include('Schedule.api_urls')),
     path('accounts/', include('accounts.urls')),
     path('api/v1/accounts/', include('accounts.api_urls')),
     path('pengajuan/', include('penanganan.urls')),
