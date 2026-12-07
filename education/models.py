@@ -17,6 +17,8 @@ ARTICLE_IMAGE_MIN_HEIGHT = 450
 ARTICLE_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 ARTICLE_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 ARTICLE_IMAGE_PLACEHOLDER = "images/education/articles/article-fallback.webp"
+EVENT_IMAGE_PLACEHOLDER = "images/education/agenda-fallback.webp"
+DISTRIBUTION_IMAGE_PLACEHOLDER = "images/education/penyaluran-fallback.webp"
 ARTICLE_DEMO_COVERS = {
     f"pts2026-edu-art-{index:03d}": f"images/education/articles/pts/{index:03d}.webp"
     for index in range(1, 51)
@@ -34,8 +36,8 @@ ARTICLE_CATEGORY_LABELS = {
 }
 
 
-def validate_article_image(image):
-    """Memvalidasi ukuran, ekstensi, format asli, dan dimensi gambar sampul."""
+def _read_validated_image_dimensions(image):
+    """Memvalidasi ukuran file, ekstensi, dan format gambar asli lalu mengembalikan dimensinya."""
     if image.size > ARTICLE_IMAGE_MAX_BYTES:
         raise ValidationError("Ukuran file gambar maksimal 5 MB.")
 
@@ -45,7 +47,7 @@ def validate_article_image(image):
     try:
         with Image.open(image) as opened:
             image_format = opened.format
-            width, height = opened.size
+            dimensions = opened.size
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise ValidationError("File gambar tidak dapat dibaca.")
     finally:
@@ -54,10 +56,27 @@ def validate_article_image(image):
     if image_format not in ARTICLE_IMAGE_FORMATS:
         raise ValidationError("Format gambar harus berupa JPG, PNG, atau WebP.")
 
+    return dimensions
+
+
+def validate_article_image(image):
+    """Memvalidasi ukuran, ekstensi, format asli, dan dimensi gambar sampul."""
+    width, height = _read_validated_image_dimensions(image)
     if width < ARTICLE_IMAGE_MIN_WIDTH or height < ARTICLE_IMAGE_MIN_HEIGHT:
         raise ValidationError(
             "Gambar harus berukuran minimal 800 × 450 piksel."
         )
+
+
+def validate_education_media_image(image):
+    """Memvalidasi foto pendukung agenda/penyaluran tanpa batasan resolusi minimum."""
+    _read_validated_image_dimensions(image)
+
+
+def _media_cover(image_field, available, fallback_path, photo_alt, fallback_alt):
+    if available:
+        return {"src": image_field.url, "alt": photo_alt}
+    return {"src": static(fallback_path), "alt": fallback_alt}
 
 
 class ArticleQuerySet(models.QuerySet):
@@ -159,6 +178,12 @@ class Event(models.Model):
     start_at = models.DateTimeField()
     end_at = models.DateTimeField(null=True, blank=True)
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="events")
+    image = models.ImageField(
+        upload_to="education/events/%Y/%m/",
+        blank=True,
+        null=True,
+        validators=[validate_education_media_image],
+    )
     is_published = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -183,6 +208,20 @@ class Event(models.Model):
         if self.start_at and self.end_at and self.end_at < self.start_at:
             raise ValidationError({"end_at": "Waktu selesai tidak boleh lebih awal daripada waktu mulai."})
 
+    @property
+    def image_available(self):
+        return bool(self.image) and self.image.storage.exists(self.image.name)
+
+    @property
+    def cover(self):
+        return _media_cover(
+            self.image,
+            self.image_available,
+            EVENT_IMAGE_PLACEHOLDER,
+            f"Foto agenda {self.title}",
+            f"Ilustrasi agenda {self.title}",
+        )
+
 
 class Distribution(models.Model):
     class Status(models.TextChoices):
@@ -194,6 +233,12 @@ class Distribution(models.Model):
     description = models.TextField(blank=True)
     quantity = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
     destination = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="distributions")
+    image = models.ImageField(
+        upload_to="education/distributions/%Y/%m/",
+        blank=True,
+        null=True,
+        validators=[validate_education_media_image],
+    )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.planned)
     distributed_at = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -223,3 +268,17 @@ class Distribution(models.Model):
             errors["distributed_at"] = "Tanggal penyaluran wajib diisi untuk status Tersalurkan."
         if errors:
             raise ValidationError(errors)
+
+    @property
+    def image_available(self):
+        return bool(self.image) and self.image.storage.exists(self.image.name)
+
+    @property
+    def cover(self):
+        return _media_cover(
+            self.image,
+            self.image_available,
+            DISTRIBUTION_IMAGE_PLACEHOLDER,
+            f"Foto penyaluran {self.item_name}",
+            f"Ilustrasi penyaluran {self.item_name}",
+        )
