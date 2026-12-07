@@ -61,29 +61,55 @@ class AnonymousPenangananApiTests(TestCase):
             Pemeriksaan.objects.filter(pk=self.submission.pk).exists()
         )
 
-    def test_each_role_can_read_list_and_detail(self):
-        for role in Profile.Role:
+    def test_non_managers_only_read_their_own_submissions(self):
+        all_submission_ids = {str(self.submission.pk)}
+
+        for role in (Profile.Role.USER, Profile.Role.PARTNER):
             with self.subTest(role=role):
                 account = User.objects.create_user(
                     username=f"api_{role.value}"
                 )
                 account.profile.role = role
                 account.profile.save()
+                own_submission = Pemeriksaan.objects.create(
+                    pengguna=account,
+                    nama_barang=f"Barang {role.value}",
+                    kategori_barang="Elektronik",
+                    kondisi_barang="Layak pakai",
+                )
+                all_submission_ids.add(str(own_submission.pk))
+                own_detail_url = reverse(
+                    "penanganan_api:api_v1_pengajuan_detail",
+                    args=[own_submission.pk],
+                )
                 self.client.force_login(account)
 
                 list_response = self.client.get(self.list_url)
-                detail_response = self.client.get(self.detail_url)
+                own_detail_response = self.client.get(own_detail_url)
+                foreign_detail_response = self.client.get(self.detail_url)
 
                 self.assertEqual(list_response.status_code, 200)
-                self.assertEqual(detail_response.status_code, 200)
                 self.assertEqual(
-                    list_response.json()[0]["id"],
-                    str(self.submission.pk),
+                    {item["id"] for item in list_response.json()},
+                    {str(own_submission.pk)},
                 )
-                self.assertEqual(
-                    detail_response.json()["id"],
-                    str(self.submission.pk),
-                )
+                self.assertEqual(own_detail_response.status_code, 200)
+                self.assertEqual(foreign_detail_response.status_code, 404)
+
+        manager = User.objects.create_user(username="api_manager")
+        manager.profile.role = Profile.Role.MANAGER
+        manager.profile.save()
+        self.client.force_login(manager)
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(self.detail_url)
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in list_response.json()},
+            all_submission_ids,
+        )
+        self.assertEqual(detail_response.status_code, 200)
 
     def test_authenticated_user_without_profile_is_denied(self):
         account = User.objects.create_user(username="api_no_profile")

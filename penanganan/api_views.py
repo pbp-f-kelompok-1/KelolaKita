@@ -4,9 +4,18 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
 
+from accounts.models import Profile
+
 from .models import Pemeriksaan
-from .permissions import CanAccessSubmissionApi
+from .permissions import CanAccessSubmissionApi, user_has_role
 from .serializers import PemeriksaanSerializer
+
+
+def _visible_submissions_to(user):
+    submissions = Pemeriksaan.objects.all()
+    if user_has_role(user, Profile.Role.MANAGER):
+        return submissions
+    return submissions.filter(pengguna=user)
 
 
 @api_view(["GET", "POST"])
@@ -14,7 +23,7 @@ from .serializers import PemeriksaanSerializer
 @permission_classes([CanAccessSubmissionApi])
 def pemeriksaan_list(request):
     if request.method == "GET":
-        pemeriksaan = Pemeriksaan.objects.all()
+        pemeriksaan = _visible_submissions_to(request.user)
         serializer = PemeriksaanSerializer(pemeriksaan, many=True)
         return Response(serializer.data)
 
@@ -29,7 +38,10 @@ def pemeriksaan_list(request):
 @authentication_classes([SessionAuthentication])
 @permission_classes([CanAccessSubmissionApi])
 def pemeriksaan_detail(request, pk):
-    pemeriksaan = get_object_or_404(Pemeriksaan, pk=pk)
+    pemeriksaan = get_object_or_404(
+        _visible_submissions_to(request.user),
+        pk=pk,
+    )
 
     if request.method == "GET":
         serializer = PemeriksaanSerializer(pemeriksaan)
