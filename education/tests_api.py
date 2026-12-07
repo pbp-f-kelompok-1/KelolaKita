@@ -1,13 +1,16 @@
 import json
+import tempfile
 from datetime import timedelta
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 
 from Location.models import Location
 from education.models import Article, Distribution, Event
-from education.tests import make_article, make_distribution, make_event, make_location
+from education.tests import make_article, make_distribution, make_event, make_image_upload, make_location
 
 
 class EducationAPITests(TestCase):
@@ -371,3 +374,91 @@ class EducationAPITests(TestCase):
 
         self.assertEqual(self.client.delete(f"{self.base}manage/distributions/{dist_id}/").status_code, 204)
         self.assertFalse(Distribution.objects.filter(pk=dist_id).exists())
+
+    def test_location_coordinates_fallback_covers_and_staff_multipart_image_uploads(self):
+        panti = make_location(
+            name="Panti Koordinat",
+            address="Jl. Raya Bogor No. 12",
+            city="Depok",
+            province="Jawa Barat",
+            latitude=-6.4025,
+            longitude=106.7942,
+            category=Location.Category.panti_asuhan,
+        )
+        start = timezone.now() + timedelta(days=2)
+        ev = make_event(panti, title="Agenda Fallback")
+        dist = make_distribution(panti, item_name="Barang Fallback")
+
+        ev_list = self.client.get(self.base + "events/").json()["results"]
+        self.assertIn("agenda-fallback.webp", ev_list[0]["cover_url"])
+        self.assertAlmostEqual(ev_list[0]["location_latitude"], -6.4025)
+        self.assertAlmostEqual(ev_list[0]["location_longitude"], 106.7942)
+
+        dist_list = self.client.get(self.base + "distributions/").json()["results"]
+        self.assertIn("penyaluran-fallback.webp", dist_list[0]["cover_url"])
+
+        self.client.force_login(self.staff)
+        staff_locs = self.client.get(self.base + "staff/locations/").json()
+        self.assertEqual(staff_locs[0]["address"], "Jl. Raya Bogor No. 12")
+        self.assertEqual(staff_locs[0]["city"], "Depok")
+        self.assertEqual(staff_locs[0]["province"], "Jawa Barat")
+        self.assertAlmostEqual(staff_locs[0]["latitude"], -6.4025)
+        self.assertAlmostEqual(staff_locs[0]["longitude"], 106.7942)
+
+        bad_file = SimpleUploadedFile("not_image.txt", b"not an image", content_type="text/plain")
+        bad_ev = self.client.post(
+            self.base + "manage/events/",
+            data={
+                "title": "Agenda Foto Buruk",
+                "start_at": start.isoformat(),
+                "location": str(panti.pk),
+                "is_published": "true",
+                "image": bad_file,
+            },
+        )
+        self.assertEqual(bad_ev.status_code, 400)
+
+        with tempfile.TemporaryDirectory() as media_dir:
+            with self.settings(MEDIA_ROOT=media_dir):
+                art_res = self.client.post(
+                    self.base + "manage/articles/",
+                    data={
+                        "title": "Artikel Dengan Foto",
+                        "summary": "Ringkasan foto",
+                        "body": "Isi artikel dengan foto pendukung.",
+                        "category": Article.Category.panduan,
+                        "is_published": "true",
+                        "image": make_image_upload(name="art.png", size=(800, 450), image_format="PNG"),
+                    },
+                )
+                self.assertEqual(art_res.status_code, 201, art_res.content)
+                self.assertIn("/media/education/articles/", art_res.json()["cover_url"])
+
+                ev_res = self.client.patch(
+                    f"{self.base}manage/events/{ev.pk}/",
+                    data=encode_multipart(
+                        BOUNDARY,
+                        {
+                            "title": "Agenda Dengan Foto",
+                            "image": make_image_upload(name="ev.png", size=(300, 300), image_format="PNG"),
+                        },
+                    ),
+                    content_type=MULTIPART_CONTENT,
+                )
+                self.assertEqual(ev_res.status_code, 200, ev_res.content)
+                self.assertIn("/media/education/events/", ev_res.json()["cover_url"])
+
+                dist_res = self.client.post(
+                    self.base + "manage/distributions/",
+                    data={
+                        "item_name": "Buku Bacaan Bergambar",
+                        "description": "Donasi buku cerita",
+                        "quantity": "6",
+                        "destination": str(panti.pk),
+                        "status": Distribution.Status.delivered,
+                        "distributed_at": timezone.localdate().isoformat(),
+                        "image": make_image_upload(name="dist.png", size=(300, 300), image_format="PNG"),
+                    },
+                )
+                self.assertEqual(dist_res.status_code, 201, dist_res.content)
+                self.assertIn("/media/education/distributions/", dist_res.json()["cover_url"])

@@ -5,11 +5,16 @@ from Location.models import Location
 from education.models import Article, Distribution, Event
 
 
+def _absolute_cover_url(serializer, obj):
+    request = serializer.context.get("request")
+    return request.build_absolute_uri(obj.cover["src"]) if request else obj.cover["src"]
+
+
 class ArticleSerializer(serializers.ModelSerializer):
     cover_url = serializers.SerializerMethodField()
 
     def get_cover_url(self, article):
-        return self.context["request"].build_absolute_uri(article.cover["src"])
+        return _absolute_cover_url(self, article)
 
     class Meta:
         model = Article
@@ -31,10 +36,16 @@ class ArticleDetailSerializer(ArticleSerializer):
 
 
 class EventSerializer(serializers.ModelSerializer):
+    cover_url = serializers.SerializerMethodField()
     location_name = serializers.CharField(source="location.name")
     location_address = serializers.CharField(source="location.address")
     location_city = serializers.CharField(source="location.city")
     location_category = serializers.CharField(source="location.get_category_display")
+    location_latitude = serializers.FloatField(source="location.latitude", read_only=True)
+    location_longitude = serializers.FloatField(source="location.longitude", read_only=True)
+
+    def get_cover_url(self, event):
+        return _absolute_cover_url(self, event)
 
     class Meta:
         model = Event
@@ -44,16 +55,23 @@ class EventSerializer(serializers.ModelSerializer):
             "description",
             "start_at",
             "end_at",
+            "cover_url",
             "location_name",
             "location_address",
             "location_city",
             "location_category",
+            "location_latitude",
+            "location_longitude",
         )
 
 
 class DistributionSerializer(serializers.ModelSerializer):
+    cover_url = serializers.SerializerMethodField()
     destination_name = serializers.CharField(source="destination.name")
     destination_category = serializers.CharField(source="destination.get_category_display")
+
+    def get_cover_url(self, distribution):
+        return _absolute_cover_url(self, distribution)
 
     class Meta:
         model = Distribution
@@ -63,6 +81,7 @@ class DistributionSerializer(serializers.ModelSerializer):
             "description",
             "quantity",
             "distributed_at",
+            "cover_url",
             "destination_name",
             "destination_category",
         )
@@ -70,6 +89,8 @@ class DistributionSerializer(serializers.ModelSerializer):
 
 class PartnerLocationSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display")
+    latitude = serializers.FloatField(read_only=True)
+    longitude = serializers.FloatField(read_only=True)
 
     class Meta:
         model = Location
@@ -84,15 +105,30 @@ class PartnerLocationSerializer(serializers.ModelSerializer):
             "province",
             "open_hours",
             "contact_person",
+            "latitude",
+            "longitude",
         )
 
 
 class StaffLocationOptionSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
+    latitude = serializers.FloatField(read_only=True)
+    longitude = serializers.FloatField(read_only=True)
 
     class Meta:
         model = Location
-        fields = ("id", "name", "category", "category_label", "is_active")
+        fields = (
+            "id",
+            "name",
+            "category",
+            "category_label",
+            "is_active",
+            "address",
+            "city",
+            "province",
+            "latitude",
+            "longitude",
+        )
 
 
 def _require_non_blank(value):
@@ -107,11 +143,11 @@ class StaffArticleSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(read_only=True)
     read_minutes = serializers.IntegerField(read_only=True)
     cover_url = serializers.SerializerMethodField()
+    image = serializers.ImageField(required=False, allow_null=True, write_only=True)
     published_at = serializers.DateTimeField(required=False, default=timezone.now)
 
     def get_cover_url(self, article):
-        request = self.context.get("request")
-        return request.build_absolute_uri(article.cover["src"]) if request else article.cover["src"]
+        return _absolute_cover_url(self, article)
 
     def validate_title(self, value):
         return _require_non_blank(value)
@@ -132,6 +168,7 @@ class StaffArticleSerializer(serializers.ModelSerializer):
             "body",
             "category",
             "category_label",
+            "image",
             "is_published",
             "published_at",
             "read_minutes",
@@ -145,6 +182,15 @@ class StaffArticleSerializer(serializers.ModelSerializer):
 class StaffEventSerializer(serializers.ModelSerializer):
     location = serializers.PrimaryKeyRelatedField(queryset=Location.objects.all())
     location_name = serializers.CharField(source="location.name", read_only=True)
+    location_address = serializers.CharField(source="location.address", read_only=True)
+    location_city = serializers.CharField(source="location.city", read_only=True)
+    location_latitude = serializers.FloatField(source="location.latitude", read_only=True)
+    location_longitude = serializers.FloatField(source="location.longitude", read_only=True)
+    image = serializers.ImageField(required=False, allow_null=True, write_only=True)
+    cover_url = serializers.SerializerMethodField()
+
+    def get_cover_url(self, event):
+        return _absolute_cover_url(self, event)
 
     def validate_title(self, value):
         return _require_non_blank(value)
@@ -172,11 +218,27 @@ class StaffEventSerializer(serializers.ModelSerializer):
             "end_at",
             "location",
             "location_name",
+            "location_address",
+            "location_city",
+            "location_latitude",
+            "location_longitude",
+            "image",
+            "cover_url",
             "is_published",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "location_name", "created_at", "updated_at")
+        read_only_fields = (
+            "id",
+            "location_name",
+            "location_address",
+            "location_city",
+            "location_latitude",
+            "location_longitude",
+            "cover_url",
+            "created_at",
+            "updated_at",
+        )
 
 
 class StaffDistributionSerializer(serializers.ModelSerializer):
@@ -184,6 +246,11 @@ class StaffDistributionSerializer(serializers.ModelSerializer):
     destination_name = serializers.CharField(source="destination.name", read_only=True)
     destination_category = serializers.CharField(source="destination.get_category_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    image = serializers.ImageField(required=False, allow_null=True, write_only=True)
+    cover_url = serializers.SerializerMethodField()
+
+    def get_cover_url(self, distribution):
+        return _absolute_cover_url(self, distribution)
 
     def validate_item_name(self, value):
         return _require_non_blank(value)
@@ -226,6 +293,8 @@ class StaffDistributionSerializer(serializers.ModelSerializer):
             "destination",
             "destination_name",
             "destination_category",
+            "image",
+            "cover_url",
             "status",
             "status_label",
             "distributed_at",
@@ -236,6 +305,7 @@ class StaffDistributionSerializer(serializers.ModelSerializer):
             "id",
             "destination_name",
             "destination_category",
+            "cover_url",
             "status_label",
             "created_at",
             "updated_at",
