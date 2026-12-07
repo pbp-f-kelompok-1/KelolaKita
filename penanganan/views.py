@@ -49,6 +49,7 @@ def tambah_pengajuan(request):
     })
 
 # Melihat hasil pemeriksaan dan kategori penanganan
+@login_required
 def daftar_pengajuan(request):
     _enforce_permission(CanViewInspectionResults, request)
     pengelola = IsManager().has_permission(request, None)

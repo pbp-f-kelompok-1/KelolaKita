@@ -7,6 +7,17 @@ from .models import Pemeriksaan
 class PemeriksaanSerializer(serializers.ModelSerializer):
     pengguna = serializers.PrimaryKeyRelatedField(read_only=True)
 
+    def get_fields(self):
+        fields = super().get_fields()
+        if not self.context.get("is_manager", False):
+            for name in (
+                "kategori_penanganan",
+                "rekomendasi_penanganan",
+                "mitra_rekomendasi",
+            ):
+                fields[name].read_only = True
+        return fields
+
     def validate_nama_barang(self, value):
         value = strip_tags(value).strip()
         if not value:

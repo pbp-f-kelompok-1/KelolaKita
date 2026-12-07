@@ -10,6 +10,7 @@ from penanganan.forms import EditPengajuanForm, PengajuanForm
 from penanganan.models import FotoBarang, Pemeriksaan
 from penanganan.permissions import (
     CanDeleteDepositRequest,
+    CanManageSubmissionApi,
     CanSubmitDepositRequest,
     CanViewInspectionResults,
     IsManager,
@@ -41,14 +42,91 @@ class AnonymousPenangananApiTests(TestCase):
             args=[self.submission.pk],
         )
 
-    def test_anonymous_user_can_read_list_and_detail(self):
+    def test_anonymous_user_cannot_read_list_or_detail(self):
         list_response = self.client.get(self.list_url)
         detail_response = self.client.get(self.detail_url)
 
+        self.assertEqual(list_response.status_code, 403)
+        self.assertEqual(detail_response.status_code, 403)
+
+    def test_authenticated_user_only_reads_owned_submissions(self):
+        other_user = User.objects.create_user(username="api_other")
+        other_submission = Pemeriksaan.objects.create(
+            pengguna=other_user,
+            nama_barang="Barang pengguna lain",
+            kategori_barang="Elektronik",
+            kondisi_barang="Layak pakai",
+        )
+        self.client.force_login(self.submission.pengguna)
+
+        list_response = self.client.get(self.list_url)
+        other_detail_response = self.client.get(
+            reverse(
+                "penanganan_api:api_v1_pengajuan_detail",
+                args=[other_submission.pk],
+            )
+        )
+
         self.assertEqual(list_response.status_code, 200)
-        self.assertEqual(detail_response.status_code, 200)
-        self.assertEqual(list_response.json()[0]["id"], str(self.submission.pk))
-        self.assertEqual(detail_response.json()["id"], str(self.submission.pk))
+        self.assertEqual(
+            [item["id"] for item in list_response.json()],
+            [str(self.submission.pk)],
+        )
+        self.assertEqual(other_detail_response.status_code, 404)
+
+    def test_user_cannot_change_inspection_fields(self):
+        self.client.force_login(self.submission.pengguna)
+
+        response = self.client.patch(
+            self.detail_url,
+            {
+                "nama_barang": "Barang diperbarui",
+                "kategori_penanganan": "Recycle",
+                "rekomendasi_penanganan": "Ubah hasil pemeriksaan",
+                "mitra_rekomendasi": "Mitra tidak berwenang",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.submission.refresh_from_db()
+        self.assertEqual(self.submission.nama_barang, "Barang diperbarui")
+        self.assertEqual(self.submission.kategori_penanganan, "Menunggu")
+        self.assertIsNone(self.submission.rekomendasi_penanganan)
+        self.assertIsNone(self.submission.mitra_rekomendasi)
+
+    def test_manager_can_read_all_and_update_inspection_fields(self):
+        manager = User.objects.create_user(username="api_manager")
+        manager.profile.role = Profile.Role.MANAGER
+        manager.profile.save()
+        other_user = User.objects.create_user(username="api_manager_list_other")
+        Pemeriksaan.objects.create(
+            pengguna=other_user,
+            nama_barang="Barang lainnya",
+            kategori_barang="Elektronik",
+            kondisi_barang="Layak pakai",
+        )
+        self.client.force_login(manager)
+
+        list_response = self.client.get(self.list_url)
+        update_response = self.client.patch(
+            self.detail_url,
+            {
+                "kategori_penanganan": "Recycle",
+                "rekomendasi_penanganan": "Dapat didaur ulang",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(len(list_response.json()), 2)
+        self.assertEqual(update_response.status_code, 200)
+        self.submission.refresh_from_db()
+        self.assertEqual(self.submission.kategori_penanganan, "Recycle")
+        self.assertEqual(
+            self.submission.rekomendasi_penanganan,
+            "Dapat didaur ulang",
+        )
 
     def test_anonymous_user_cannot_write_to_list_or_detail(self):
         self.assertEqual(self.client.post(self.list_url).status_code, 403)
@@ -91,12 +169,12 @@ class PenangananPermissionTests(TestCase):
         request.user = user or AnonymousUser()
         return request
 
-    def test_anonymous_user_is_read_only(self):
+    def test_anonymous_user_cannot_view_or_mutate_submissions(self):
         get_request = self.request("GET")
         post_request = self.request("POST")
 
-        self.assertTrue(self.can_view.has_permission(get_request, None))
-        self.assertTrue(
+        self.assertFalse(self.can_view.has_permission(get_request, None))
+        self.assertFalse(
             self.can_view.has_object_permission(
                 get_request, None, self.pending_submission
             )
@@ -105,6 +183,41 @@ class PenangananPermissionTests(TestCase):
         self.assertFalse(self.can_delete.has_permission(post_request, None))
         self.assertFalse(
             self.can_delete.has_permission(self.request("DELETE"), None)
+        )
+
+    def test_submission_api_access_is_owner_or_manager_scoped(self):
+        api_permission = CanManageSubmissionApi()
+        owner_get = self.request("GET", self.user)
+        owner_patch = self.request("PATCH", self.user)
+        owner_processed_get = self.request("GET", self.user)
+        other_get = self.request("GET", self.other_user)
+        manager_get = self.request("GET", self.manager)
+
+        self.assertTrue(api_permission.has_permission(owner_get, None))
+        self.assertTrue(
+            api_permission.has_object_permission(
+                owner_get, None, self.pending_submission
+            )
+        )
+        self.assertFalse(
+            api_permission.has_object_permission(
+                other_get, None, self.pending_submission
+            )
+        )
+        self.assertFalse(
+            api_permission.has_object_permission(
+                owner_patch, None, self.processed_submission
+            )
+        )
+        self.assertTrue(
+            api_permission.has_object_permission(
+                owner_processed_get, None, self.processed_submission
+            )
+        )
+        self.assertTrue(
+            api_permission.has_object_permission(
+                manager_get, None, self.processed_submission
+            )
         )
 
     def test_user_can_submit_and_delete_only_owned_pending_requests(self):
@@ -414,22 +527,16 @@ class EditPengajuanFormTests(TestCase):
 
 
 class DaftarPengajuanNavigationTests(TestCase):
-    def test_anonymous_user_can_view_all_submissions(self):
-        user = User.objects.create_user(username="warga")
-        submission = Pemeriksaan.objects.create(
-            pengguna=user,
-            nama_barang="Barang publik",
-            kategori_barang="Elektronik",
-            kondisi_barang="Layak pakai",
+    def test_anonymous_user_is_redirected_to_login_when_viewing_submissions(self):
+        list_url = reverse("penanganan:daftar_pengajuan")
+
+        response = self.client.get(list_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={list_url}",
+            fetch_redirect_response=False,
         )
-
-        response = self.client.get(reverse("penanganan:daftar_pengajuan"))
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, submission.nama_barang)
-        self.assertNotContains(response, reverse("penanganan:tambah_pengajuan"))
-        self.assertNotContains(response, reverse("penanganan:periksa_pengajuan", args=[submission.pk]))
-        self.assertNotContains(response, reverse("penanganan:edit_pengajuan", args=[submission.pk]))
 
     def test_anonymous_user_is_redirected_to_login_when_submitting_item(self):
         submit_url = reverse("penanganan:tambah_pengajuan")
