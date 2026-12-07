@@ -581,22 +581,16 @@ class EditPengajuanFormTests(TestCase):
 
 
 class DaftarPengajuanNavigationTests(TestCase):
-    def test_anonymous_user_can_view_all_submissions(self):
-        user = User.objects.create_user(username="warga")
-        submission = Pemeriksaan.objects.create(
-            pengguna=user,
-            nama_barang="Barang publik",
-            kategori_barang="Elektronik",
-            kondisi_barang="Layak pakai",
+    def test_anonymous_user_is_redirected_to_login_when_viewing_submissions(self):
+        list_url = reverse("penanganan:daftar_pengajuan")
+
+        response = self.client.get(list_url)
+
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={list_url}",
+            fetch_redirect_response=False,
         )
-
-        response = self.client.get(reverse("penanganan:daftar_pengajuan"))
-
-        self.assertEqual(response.status_code, 302)
-        self.assertContains(response, submission.nama_barang)
-        self.assertNotContains(response, reverse("penanganan:tambah_pengajuan"))
-        self.assertNotContains(response, reverse("penanganan:periksa_pengajuan", args=[submission.pk]))
-        self.assertNotContains(response, reverse("penanganan:edit_pengajuan", args=[submission.pk]))
 
     def test_anonymous_user_is_redirected_to_login_when_submitting_item(self):
         submit_url = reverse("penanganan:tambah_pengajuan")
