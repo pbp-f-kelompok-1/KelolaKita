@@ -17,7 +17,6 @@ Including another URLconf
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
-from django.conf.urls.static import static
 from django.urls import re_path
 from django.views.static import serve
 
@@ -30,6 +29,7 @@ from ProjectKelolaKita.views import (
     update_location,
 )
 from education.views import ARTICLE_IMAGE_PREFIX, article_image
+from penanganan.views import serve_penanganan_photo
 
 
 urlpatterns = [
@@ -69,12 +69,23 @@ if settings.DEBUG:
     urlpatterns += [
         path("__reload__/", include("django_browser_reload.urls")),
     ]
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 # WhiteNoise menyajikan static, bukan media upload. Bentuk URL media tetap
 # dipertahankan, tetapi hanya gambar yang terdaftar di Article yang dilayani,
 # dan hanya jika artikelnya boleh diakses publik.
 urlpatterns += [
+    path(
+        f"{settings.MEDIA_URL.strip('/')}/static/img/<path:path>",
+        serve_penanganan_photo,
+        {"storage_prefix": "static/img/"},
+        name="penanganan_photo",
+    ),
+    path(
+        f"{settings.MEDIA_URL.strip('/')}/foto_pemeriksaan/<path:path>",
+        serve_penanganan_photo,
+        {"storage_prefix": "foto_pemeriksaan/"},
+        name="penanganan_legacy_photo",
+    ),
     path(
         f"{settings.MEDIA_URL.strip('/')}/{ARTICLE_IMAGE_PREFIX}<path:path>",
         article_image,

@@ -1,7 +1,10 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.shortcuts import render, redirect, get_object_or_404
+from django.views.static import serve
 from penanganan.forms import EditPengajuanForm, HasilPemeriksaanForm, PengajuanForm
 from penanganan.models import Pemeriksaan, FotoBarang
 from penanganan.permissions import (
@@ -9,7 +12,9 @@ from penanganan.permissions import (
     CanSubmitDepositRequest,
     CanViewInspectionResults,
     IsManager,
+    user_has_role,
 )
+from accounts.models import Profile
 
 
 def _enforce_permission(permission_class, request, obj=None):
@@ -18,6 +23,38 @@ def _enforce_permission(permission_class, request, obj=None):
         raise PermissionDenied
     if obj is not None and not permission.has_object_permission(request, None, obj):
         raise PermissionDenied
+
+
+def serve_penanganan_photo(request, path, storage_prefix):
+    photo_path = f"{storage_prefix}{path}"
+    photo = (
+        FotoBarang.objects.select_related("pemeriksaan")
+        .filter(gambar=photo_path)
+        .first()
+    )
+    if photo is None:
+        raise Http404
+
+    user = request.user
+    if not user.is_authenticated:
+        raise Http404
+    is_manager = user_has_role(user, Profile.Role.MANAGER)
+    is_allowed_role = user_has_role(
+        user,
+        Profile.Role.USER,
+        Profile.Role.MANAGER,
+        Profile.Role.PARTNER,
+    )
+    if not is_allowed_role or (
+        not is_manager and photo.pemeriksaan.pengguna_id != user.pk
+    ):
+        raise Http404
+
+    response = serve(request, photo_path, document_root=settings.MEDIA_ROOT)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
 
 # Membuat data pemeriksaan
 @login_required

@@ -1,8 +1,10 @@
 import json
 from io import BytesIO
+from tempfile import TemporaryDirectory
+
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -653,3 +655,64 @@ class FotoBarangUploadTests(TestCase):
 
     def test_edit_form_does_not_require_a_new_image(self):
         self.assertFalse(EditPengajuanForm().fields["foto_barang"].required)
+
+
+class PenangananPhotoAccessTests(TestCase):
+    def setUp(self):
+        self.media_dir = TemporaryDirectory()
+        self.addCleanup(self.media_dir.cleanup)
+        media_settings = override_settings(MEDIA_ROOT=self.media_dir.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
+
+        self.owner = User.objects.create_user(username="photo_owner")
+        submission = Pemeriksaan.objects.create(
+            pengguna=self.owner,
+            nama_barang="Barang foto",
+            kategori_barang="Elektronik",
+            kondisi_barang="Layak pakai",
+        )
+        image_data = BytesIO()
+        Image.new("RGB", (4, 4), color="blue").save(image_data, format="PNG")
+        self.photo = FotoBarang.objects.create(
+            pemeriksaan=submission,
+            gambar=SimpleUploadedFile(
+                "barang.png",
+                image_data.getvalue(),
+                content_type="image/png",
+            ),
+        )
+
+    def test_only_owner_and_manager_can_access_photo(self):
+        photo_url = self.photo.gambar.url
+
+        self.assertEqual(self.client.get(photo_url).status_code, 404)
+
+        other_user = User.objects.create_user(username="photo_other")
+        self.client.force_login(other_user)
+        self.assertEqual(self.client.get(photo_url).status_code, 404)
+
+        self.client.force_login(self.owner)
+        owner_response = self.client.get(photo_url)
+        self.assertEqual(owner_response.status_code, 200)
+        self.assertEqual(owner_response["Cache-Control"], "private, no-store")
+        owner_response.close()
+
+        manager = User.objects.create_user(username="photo_manager")
+        manager.profile.role = Profile.Role.MANAGER
+        manager.profile.save()
+        self.client.force_login(manager)
+        manager_response = self.client.get(photo_url)
+        self.assertEqual(manager_response.status_code, 200)
+        self.assertEqual(manager_response["Cache-Control"], "private, no-store")
+        manager_response.close()
+
+    def test_user_without_profile_cannot_access_photo(self):
+        account = User.objects.create_user(username="photo_no_profile")
+        self.client.force_login(account)
+        account.profile.delete()
+
+        self.assertEqual(
+            self.client.get(self.photo.gambar.url).status_code,
+            404,
+        )
