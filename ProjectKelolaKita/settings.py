@@ -107,6 +107,17 @@ CORS_ALLOWED_ORIGINS = [
 ]
 CORS_ALLOW_CREDENTIALS = True
 
+# The demo web build on GitHub Pages is a different site, so it needs the
+# session cookie to survive a cross-site request. Django refuses
+# SameSite=None without Secure, so this only turns on for the HTTPS
+# deployment. Writes still require the CSRF token.
+if PRODUCTION and PAGES_ORIGIN in CORS_ALLOWED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append(PAGES_ORIGIN)
+    SESSION_COOKIE_SAMESITE = "None"
+    CSRF_COOKIE_SAMESITE = "None"
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 ROOT_URLCONF = 'ProjectKelolaKita.urls'
 
 TEMPLATES = [
