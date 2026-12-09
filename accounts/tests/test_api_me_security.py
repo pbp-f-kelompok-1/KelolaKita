@@ -11,7 +11,6 @@ class CurrentAccountSecurityTests(TestCase):
         self.a = User.objects.create_user("account_a", "a@example.com", "SandiKuat!2026")
         self.b = User.objects.create_user("account_b", "b@example.com", "SandiKuat!2026")
         self.a.profile.role = Profile.Role.MANAGER
-        self.a.profile.points = 27
         self.a.profile.save()
         self.url = reverse("accounts_api:me")
         self.a_client = APIClient(enforce_csrf_checks=True)
@@ -35,7 +34,7 @@ class CurrentAccountSecurityTests(TestCase):
     def test_body_identity_and_privilege_tampering_leave_state_unchanged(self):
         for field, value in (("user_id", self.b.pk), ("id", self.b.pk),
                              ("profile", {"role": "partner"}), ("role", "partner"),
-                             ("points", 10000), ("is_staff", True),
+                             ("is_staff", True),
                              ("is_superuser", True), ("is_active", False),
                              ("password", "attacker"), ("unknown", "value")):
             with self.subTest(field=field):
@@ -46,7 +45,6 @@ class CurrentAccountSecurityTests(TestCase):
         self.a.refresh_from_db()
         self.assertEqual(self.a.profile.address, "")
         self.assertEqual(self.a.profile.role, Profile.Role.MANAGER)
-        self.assertEqual(self.a.profile.points, 27)
         self.assertFalse(self.a.is_staff)
         self.assertTrue(self.a.check_password("SandiKuat!2026"))
         self.assertEqual(Profile.objects.get(user=self.b).address, "")

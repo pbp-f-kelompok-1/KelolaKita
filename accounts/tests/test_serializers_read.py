@@ -12,7 +12,6 @@ class AccountReadSerializerTests(TestCase):
                                         first_name="Nama", last_name="Lengkap")
         profile = user.profile
         profile.role = Profile.Role.PARTNER
-        profile.points = 17
         profile.phone_number = "08123"
         profile.address = "Depok"
         profile.avatar_url = "https://example.com/a.png"
@@ -23,7 +22,7 @@ class AccountReadSerializerTests(TestCase):
                                      "full_name", "is_active", "profile"})
         self.assertEqual(data["full_name"], "Nama Lengkap")
         self.assertEqual(data["profile"]["role"], "partner")
-        self.assertEqual(data["profile"]["points"], 17)
+        self.assertNotIn("points", data["profile"])
         self.assertEqual(data["profile"]["phone_number"], "08123")
         self.assertEqual(data["profile"]["address"], "Depok")
         self.assertEqual(data["profile"]["avatar_url"], "https://example.com/a.png")
@@ -35,7 +34,7 @@ class AccountReadSerializerTests(TestCase):
         user = User.objects.create_user("default", password="SandiKuat!2026")
         data = AccountReadSerializer(user).data
         self.assertEqual(data["profile"]["role"], "user")
-        self.assertEqual(data["profile"]["points"], 0)
+        self.assertNotIn("points", data["profile"])
         for field in ("phone_number", "address", "avatar_url"):
             self.assertEqual(data["profile"][field], "")
         self.assertEqual(data["full_name"], "")

@@ -51,7 +51,7 @@ class DeactivationSerializerTests(TestCase):
                                                       "confirm": value}))
 
     def test_unknown_identity_and_privileged_fields(self):
-        for field in ("id", "user_id", "role", "points", "is_staff", "is_superuser",
+        for field in ("id", "user_id", "role", "is_staff", "is_superuser",
                       "is_active", "username", "unknown"):
             with self.subTest(field=field):
                 self.assertIn(field, self.errors({"current_password": CURRENT,

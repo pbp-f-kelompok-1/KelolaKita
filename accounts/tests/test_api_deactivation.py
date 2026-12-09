@@ -18,7 +18,6 @@ class DeactivationAPITests(TestCase):
         self.user = User.objects.create_user("owner", "owner@example.com", CURRENT,
                                              first_name="Own")
         self.other = User.objects.create_user("other", "other@example.com", CURRENT)
-        self.user.profile.points = 18
         self.user.profile.address = "Preserved"
         self.user.profile.save()
         self.client = APIClient(enforce_csrf_checks=True)
@@ -43,7 +42,6 @@ class DeactivationAPITests(TestCase):
         self.assertTrue(user.check_password(CURRENT))
         self.assertEqual(user.first_name, "Own")
         self.assertEqual(user.profile.role, Profile.Role.USER)
-        self.assertEqual(user.profile.points, 18)
         self.assertEqual(user.profile.address, "Preserved")
         self.assertNotIn("_auth_user_id", self.client.session)
         self.assertEqual(self.client.get(reverse("accounts_api:me")).json()["code"],

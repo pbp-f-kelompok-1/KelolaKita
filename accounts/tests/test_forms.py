@@ -101,7 +101,7 @@ class ProfileUpdateFormTests(TestCase):
             set(form.fields), {"phone_number", "address", "avatar_url"}
         )
         self.assertTrue(
-            {"role", "points", "user", "updated_at"}.isdisjoint(form.fields)
+            {"role", "user", "updated_at"}.isdisjoint(form.fields)
         )
 
     def test_avatar_url_must_be_valid_url(self):

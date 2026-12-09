@@ -62,7 +62,7 @@ class PasswordChangeSerializerTests(TestCase):
                 self.assertIn("new_password", errors)
 
     def test_unknown_and_privileged_fields(self):
-        for field in ("id", "user_id", "username", "email", "role", "points",
+        for field in ("id", "user_id", "username", "email", "role",
                       "is_active", "is_staff", "is_superuser", "unknown"):
             with self.subTest(field=field):
                 self.assertIn(field, self.errors(self.values(**{field: "tamper"})))

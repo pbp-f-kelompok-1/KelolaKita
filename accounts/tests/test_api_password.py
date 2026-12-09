@@ -19,7 +19,6 @@ class PasswordChangeAPITests(TestCase):
         self.user = User.objects.create_user("owner", "owner@example.com", CURRENT,
                                              first_name="Own")
         self.user.profile.role = Profile.Role.MANAGER
-        self.user.profile.points = 12
         self.user.profile.save()
         self.client = APIClient(enforce_csrf_checks=True)
         self.url = reverse("accounts_api:password")
@@ -50,7 +49,6 @@ class PasswordChangeAPITests(TestCase):
         self.assertNotEqual(self.user.password, NEW)
         self.assertEqual(self.user.first_name, "Own")
         self.assertEqual(self.user.profile.role, Profile.Role.MANAGER)
-        self.assertEqual(self.user.profile.points, 12)
         self.assertEqual(self.user.profile.updated_at, profile_before.updated_at)
         self.assertNotEqual(self.client.session.session_key, old_session_key)
         self.assertEqual(self.client.cookies["csrftoken"].value, old_csrf_cookie)

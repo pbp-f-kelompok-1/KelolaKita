@@ -39,7 +39,6 @@ class RegistrationAPITests(TestCase):
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
         self.assertEqual(user.profile.role, Profile.Role.USER)
-        self.assertEqual(user.profile.points, 0)
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
         self.assertEqual(response.json()["account"]["profile"]["phone_number"], "")
         self.assertNotIn("password", str(response.json()))

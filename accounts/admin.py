@@ -8,7 +8,6 @@ class ProfileAdmin(admin.ModelAdmin):
         "user",
         "role",
         "phone_number",
-        "points",
         "updated_at",
     )
     list_filter = ("role",)

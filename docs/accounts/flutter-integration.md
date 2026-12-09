@@ -28,13 +28,13 @@ Account {
   id: int, username: String, first_name: String, last_name: String,
   email: String, full_name: String, is_active: bool,
   profile: {
-    role: String, points: int, phone_number: String, address: String,
+    role: String, phone_number: String, address: String,
     avatar_url: String, updated_at: String
   }
 }
 ```
 
-All displayed fields are present and non-null in successful account responses. `role` is `user`, `manager`, or `partner`. The optional contact values are empty strings when unset, not `null`. `full_name` can be empty. `updated_at` is an ISO 8601 timestamp with timezone offset. `points`, role, activation, username, IDs, and timestamp are server-owned. Passwords and administrative flags are absent. Use the backend's numeric `id` for display/state identity only; it is never a request target selector.
+All displayed fields are present and non-null in successful account responses. `role` is `user`, `manager`, or `partner`. The optional contact values are empty strings when unset, not `null`. `full_name` can be empty. `updated_at` is an ISO 8601 timestamp with timezone offset. Role, activation, username, IDs, and timestamp are server-owned. Passwords and administrative flags are absent. Use the backend's numeric `id` for display/state identity only; it is never a request target selector.
 
 ## Shared authentication transport
 

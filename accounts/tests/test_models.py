@@ -14,7 +14,6 @@ class ProfileModelTests(TestCase):
         self.assertTrue(Profile._meta.get_field("user").one_to_one)
         self.assertEqual(Profile.objects.filter(user=user).count(), 1)
         self.assertEqual(profile.role, Profile.Role.USER)
-        self.assertEqual(profile.points, 0)
 
     def test_saving_user_again_does_not_duplicate_profile(self):
         user = User.objects.create_user(username="pemilik_tetap", password="SandiKuat!2026")

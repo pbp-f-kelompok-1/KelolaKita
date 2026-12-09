@@ -31,10 +31,6 @@ class Profile(models.Model):
         choices=Role.choices,
         default=Role.USER,
     )
-    points = models.PositiveIntegerField(
-        default=0,
-        verbose_name="Poin dampak",
-    )
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

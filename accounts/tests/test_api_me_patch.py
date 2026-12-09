@@ -67,7 +67,7 @@ class CurrentAccountPatchTests(TestCase):
         self.assertEqual(Profile.objects.get(user=self.user).address, "Old address")
 
     def test_protected_and_unknown_fields(self):
-        for field in ("id", "user_id", "username", "role", "points", "is_active",
+        for field in ("id", "user_id", "username", "role", "is_active",
                       "is_staff", "is_superuser", "password", "updated_at", "profile", "unknown"):
             with self.subTest(field=field):
                 response = self.change({field: "tamper"})

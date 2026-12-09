@@ -6,7 +6,6 @@ from accounts.models import Profile
 
 class ProfileReadSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=Profile.Role.choices, read_only=True)
-    points = serializers.IntegerField(read_only=True)
     phone_number = serializers.CharField(read_only=True)
     address = serializers.CharField(read_only=True)
     avatar_url = serializers.CharField(read_only=True)

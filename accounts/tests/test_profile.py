@@ -36,7 +36,6 @@ class ProfileViewTests(TestCase):
         profile.phone_number = "081200000000"
         profile.address = "Alamat lama"
         profile.role = Profile.Role.MANAGER
-        profile.points = 17
         profile.save()
 
     def setUp(self):
@@ -133,13 +132,12 @@ class ProfileViewTests(TestCase):
         self.assertEqual(profile.phone_number, "081200000000")
         self.assertEqual(profile.address, "Alamat lama")
 
-    def test_extra_role_points_and_username_fields_are_ignored(self):
+    def test_extra_role_and_username_fields_are_ignored(self):
         response = self.client.post(
             self.url,
             self.profile_data(
                 username="diganti",
                 role=Profile.Role.PARTNER,
-                points="999",
             ),
         )
 
@@ -148,7 +146,7 @@ class ProfileViewTests(TestCase):
         profile = Profile.objects.get(user=self.user)
         self.assertEqual(self.user.username, "pemilik_halaman")
         self.assertEqual(profile.role, Profile.Role.MANAGER)
-        self.assertEqual(profile.points, 17)
+        self.assertEqual(profile.role, Profile.Role.MANAGER)
 
     def test_post_cannot_edit_another_users_profile(self):
         response = self.client.post(
@@ -171,7 +169,7 @@ class ProfileViewTests(TestCase):
     def test_ajax_valid_returns_json_and_saves_without_redirect_or_message(self):
         response = self.client.post(
             self.url,
-            self.profile_data(role=Profile.Role.PARTNER, points="999"),
+            self.profile_data(role=Profile.Role.PARTNER),
             **AJAX_HEADERS,
         )
 
@@ -181,14 +179,13 @@ class ProfileViewTests(TestCase):
         payload = response.json()
         self.assertIs(payload["success"], True)
         for key in (
-            "message", "full_name", "username", "role", "points", "avatar_url",
+            "message", "full_name", "username", "role", "avatar_url",
             "updated_at", "updated_at_display",
         ):
             self.assertIn(key, payload)
         self.assertEqual(payload["full_name"], "Nama Baru")
         self.assertEqual(payload["username"], self.user.username)
         self.assertEqual(payload["role"], Profile.Role.MANAGER.label)
-        self.assertEqual(payload["points"], 17)
         self.assertEqual(payload["avatar_url"], "https://example.com/avatar.png")
         self.assertIsNotNone(datetime.fromisoformat(payload["updated_at"]).tzinfo)
         self.assertTrue(payload["updated_at_display"])
@@ -197,7 +194,6 @@ class ProfileViewTests(TestCase):
         self.assertEqual(self.user.email, "new@example.com")
         self.assertEqual(profile.address, "Alamat baru")
         self.assertEqual(profile.role, Profile.Role.MANAGER)
-        self.assertEqual(profile.points, 17)
         self.assertNotContains(self.client.get(self.url), payload["message"])
 
     def test_ajax_invalid_returns_plain_text_errors_for_both_forms(self):

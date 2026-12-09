@@ -26,7 +26,7 @@ class PasswordSecurityTests(TestCase):
         client = APIClient(enforce_csrf_checks=True)
         client.force_login(self.user)
         token = client.get(reverse("accounts_api:csrf")).json()["csrf_token"]
-        for field in ("user_id", "id", "username", "email", "role", "points",
+        for field in ("user_id", "id", "username", "email", "role",
                       "is_active", "is_staff", "is_superuser", "profile", "unknown"):
             with self.subTest(field=field):
                 response = client.post(self.url + f"?user_id={self.other.pk}",

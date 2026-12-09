@@ -25,7 +25,7 @@ class CurrentAccountReadTests(TestCase):
         self.assertEqual(account["id"], self.user.pk)
         self.assertEqual(account["full_name"], "Own Account")
         self.assertEqual(account["profile"]["role"], "user")
-        self.assertEqual(account["profile"]["points"], 0)
+        self.assertNotIn("points", account["profile"])
         for field in ("phone_number", "address", "avatar_url"):
             self.assertEqual(account["profile"][field], "")
         self.assertIn("T", account["profile"]["updated_at"])
@@ -36,16 +36,14 @@ class CurrentAccountReadTests(TestCase):
         self.assertEqual(Profile.objects.get(user=self.user).updated_at, before)
         self.assertEqual(Profile.objects.filter(user=self.user).count(), 1)
 
-    def test_role_points_and_account_isolation(self):
+    def test_role_and_account_isolation(self):
         other = User.objects.create_user("other", "other@example.com", "SandiKuat!2026")
         self.user.profile.role = Profile.Role.MANAGER
-        self.user.profile.points = 42
         self.user.profile.save()
         self.client.force_login(self.user)
         response = self.client.get(self.url, {"user_id": other.pk})
         self.assertEqual(response.json()["account"]["username"], "owner")
         self.assertEqual(response.json()["account"]["profile"]["role"], "manager")
-        self.assertEqual(response.json()["account"]["profile"]["points"], 42)
         other_client = APIClient(enforce_csrf_checks=True)
         other_client.force_login(other)
         self.assertEqual(other_client.get(self.url).json()["account"]["username"], "other")

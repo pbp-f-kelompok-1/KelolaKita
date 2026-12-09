@@ -51,7 +51,7 @@ class ProfileUpdateSerializerTests(TestCase):
                               ({"email": ""}, "email")):
             with self.subTest(field=field, values=values):
                 self.assertIn(field, self.errors(values))
-        for field in ("id", "username", "role", "points", "is_staff", "is_superuser",
+        for field in ("id", "username", "role", "is_staff", "is_superuser",
                       "is_active", "password", "updated_at", "unsupported"):
             with self.subTest(field=field):
                 self.assertIn(field, self.errors({field: "tamper"}))

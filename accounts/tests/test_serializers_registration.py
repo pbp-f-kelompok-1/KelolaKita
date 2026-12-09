@@ -26,7 +26,6 @@ class RegistrationSerializerTests(TestCase):
         self.assertTrue(user.is_active)
         self.assertEqual(Profile.objects.filter(user=user).count(), 1)
         self.assertEqual(user.profile.role, Profile.Role.USER)
-        self.assertEqual(user.profile.points, 0)
         self.assertNotIn("password", serializer.data)
 
     def test_duplicate_username_and_case_insensitive_email(self):
@@ -55,7 +54,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertIn("password", self._errors(values))
 
     def test_unknown_and_privileged_fields_are_rejected(self):
-        for field in ("role", "points", "is_staff", "is_superuser", "is_active", "unknown"):
+        for field in ("role", "is_staff", "is_superuser", "is_active", "unknown"):
             with self.subTest(field=field):
                 self.assertIn(field, self._errors(self.data(**{field: True})))
 

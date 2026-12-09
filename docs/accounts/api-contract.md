@@ -29,7 +29,6 @@ Successful registration and login return an `account` object and a separate `csr
     "is_active": true,
     "profile": {
       "role": "user",
-      "points": 0,
       "phone_number": "",
       "address": "",
       "avatar_url": "",
@@ -39,7 +38,7 @@ Successful registration and login return an `account` object and a separate `csr
 }
 ```
 
-`id`, `username`, `full_name`, `is_active`, `role`, `points`, and `updated_at` are read only in profile updates. Role values are exactly `user`, `manager`, and `partner`. Optional contact fields use empty strings when unset; `updated_at` is an ISO 8601 timestamp with timezone. A missing profile returns HTTP 500 with `{"code":"account_integrity_error","detail":"Account data is unavailable."}`; GET does not create one. GET and PATCH select `request.user`, never a client supplied account ID.
+`id`, `username`, `full_name`, `is_active`, `role`, and `updated_at` are read only in profile updates. Role values are exactly `user`, `manager`, and `partner`. Optional contact fields use empty strings when unset; `updated_at` is an ISO 8601 timestamp with timezone. A missing profile returns HTTP 500 with `{"code":"account_integrity_error","detail":"Account data is unavailable."}`; GET does not create one. GET and PATCH select `request.user`, never a client supplied account ID.
 
 ## Requests and validation
 
@@ -52,7 +51,7 @@ Registration requires all fields:
 `GET csrf/` returns `{"csrf_token":"<64-character masked token>"}` and sets the `csrftoken` cookie without creating a login session. Send that token in `X-CSRFToken` with the cookie on registration and login. Both success responses wrap the account shape above and include a new `csrf_token` string:
 
 ```json
-{"account":{"id":42,"username":"rayna","first_name":"Rayna","last_name":"Kayla","email":"rayna@example.com","full_name":"Rayna Kayla","is_active":true,"profile":{"role":"user","points":0,"phone_number":"","address":"","avatar_url":"","updated_at":"2026-12-05T10:30:00+07:00"}},"csrf_token":"<fresh masked token>"}
+{"account":{"id":42,"username":"rayna","first_name":"Rayna","last_name":"Kayla","email":"rayna@example.com","full_name":"Rayna Kayla","is_active":true,"profile":{"role":"user","phone_number":"","address":"","avatar_url":"","updated_at":"2026-12-05T10:30:00+07:00"}},"csrf_token":"<fresh masked token>"}
 ```
 
 Login requires `username` and `password`; optional `remember_me` is a JSON boolean, default `false`:
@@ -91,13 +90,13 @@ Both fields are required. `current_password` is a string, write only, and preser
 
 Self-service closure is limited to an ordinary account with profile role `user`. Managers, partners, staff, and superusers receive HTTP 403 `account_closure_not_allowed`. A missing profile returns the existing HTTP 500 `account_integrity_error`. An account with a `Pemeriksaan` submission in `Menunggu` or a submission linked to a `Penjadwalan` dated today or later receives HTTP 409 `account_closure_blocked`. The request does not cancel, unlink, or delete those records. The eligibility check examines only submissions owned by the signed-in user. The request rechecks password and policy while locking the User and Profile rows where supported; a conditional credential update rejects a stale password hash.
 
-On success, the account remains in the database with `is_active=false`. Its Profile, points, contact details, submissions, photo references, and schedule links remain stored; this is deactivation, not erasure. Django logout flushes the current session. The password is rehashed with a fresh salt, preserving the same password for a controlled future reactivation while invalidating prior session authentication hashes, including after reactivation. Other active sessions lose authenticated access when used; their stored session rows are not explicitly deleted. Other users' sessions are unaffected. Login for an inactive account returns the same generic `invalid_credentials` response as other credential failures. Reactivation requires an administrative process outside this API.
+On success, the account remains in the database with `is_active=false`. Its Profile, contact details, submissions, photo references, and schedule links remain stored; this is deactivation, not erasure. Django logout flushes the current session. The password is rehashed with a fresh salt, preserving the same password for a controlled future reactivation while invalidating prior session authentication hashes, including after reactivation. Other active sessions lose authenticated access when used; their stored session rows are not explicitly deleted. Other users' sessions are unaffected. Login for an inactive account returns the same generic `invalid_credentials` response as other credential failures. Reactivation requires an administrative process outside this API.
 
 Flutter should show the retention and eligibility consequences before confirmation, send the current cookies and CSRF header, prevent duplicate submissions, and clear the password input after a confirmed result. After HTTP 204, clear locally stored session and CSRF credentials, private account caches, and account-specific drafts, then enter the guest state and notify other modules that the session ended. Never persist or log the password. If transport fails, the outcome is uncertain; check `GET me/` before deciding whether to retry. A 403 authentication response after that check means the account may be deactivated or the session may have expired; do not infer the reason from that response alone.
 
 **Policy decision before production:** `Penjadwalan` has a date but no completion or cancellation state, so the implemented rule blocks today's and future schedules but cannot identify unresolved past schedules. `Pemeriksaan` uses `Menunggu` as the pending indicator; other categories do not independently prove a case is complete. The owning teams must agree on closure eligibility, retention and media handling, reactivation authority, and any cleanup or notification workflow. Concurrent schedule or submission creation by another module is not serialized by this endpoint's User/Profile locks. These are operational limitations of the current policy, not guarantees of completed cross-module work.
 
-Username uses Django's Unicode username validator, a 150 character limit, and database uniqueness. Names are required and limited to 150 characters. Email is required, valid, limited to 254 characters, trimmed and lowercased; an existing email is rejected case insensitively. Passwords must match and pass configured Django password validators. Password values are write only and absent from responses. Unknown fields, including `role`, `points`, `is_staff`, and `is_superuser`, are rejected. Username uniqueness is also handled at database write time. Case insensitive email uniqueness is currently an application check, not a database guarantee against concurrent writers.
+Username uses Django's Unicode username validator, a 150 character limit, and database uniqueness. Names are required and limited to 150 characters. Email is required, valid, limited to 254 characters, trimmed and lowercased; an existing email is rejected case insensitively. Passwords must match and pass configured Django password validators. Password values are write only and absent from responses. Unknown fields, including `role`, `is_staff`, and `is_superuser`, are rejected. Username uniqueness is also handled at database write time. Case insensitive email uniqueness is currently an application check, not a database guarantee against concurrent writers.
 
 GET `me/` requires the Django session cookie and no request body. Anonymous, expired, or inactive sessions receive HTTP 403 `{"code":"authentication_required","detail":"Authentication required."}`. The response is private JSON with `Cache-Control: no-store`. To restore a session after restarting Flutter, persist the session cookie in the native cookie store and call GET `me/`; credentials need not be sent again while the session remains valid.
 
@@ -107,7 +106,7 @@ PATCH `me/` requires the session cookie, current CSRF cookie, `X-CSRFToken` head
 {"first_name":"Rayna","phone_number":"08123456789","avatar_url":"https://example.com/avatar.png"}
 ```
 
-Omitted values remain unchanged. An empty `{}` PATCH returns 200 with the unchanged account and does not update `updated_at`. Names and email cannot be blank. Phone and address may be cleared with `""`; avatar may also be cleared with `""`. Phone is limited to 20 characters. Avatar must otherwise be an HTTP(S) URL of at most 200 characters; validation does not fetch it. Existing email can be retained; email is trimmed and lowercased. User and profile writes are atomic. Unknown or protected fields are rejected, including `id`, `user_id`, `username`, `password`, nested `profile`, `role`, `points`, `is_active`, `updated_at`, and administrative flags. Query parameters do not select a different account.
+Omitted values remain unchanged. An empty `{}` PATCH returns 200 with the unchanged account and does not update `updated_at`. Names and email cannot be blank. Phone and address may be cleared with `""`; avatar may also be cleared with `""`. Phone is limited to 20 characters. Avatar must otherwise be an HTTP(S) URL of at most 200 characters; validation does not fetch it. Existing email can be retained; email is trimmed and lowercased. User and profile writes are atomic. Unknown or protected fields are rejected, including `id`, `user_id`, `username`, `password`, nested `profile`, `role`, `is_active`, `updated_at`, and administrative flags. Query parameters do not select a different account.
 
 For example, `PATCH {"first_name":"Rayna","phone_number":"08123456789"}` returns HTTP 200 with the updated `account` envelope shown above. A duplicate email returns HTTP 400, `{"code":"validation_error","errors":{"email":["Email ini sudah digunakan oleh akun lain."]}}`. A missing or incorrect CSRF token on an authenticated PATCH returns HTTP 403, `{"code":"csrf_failed","detail":"CSRF validation failed."}`. Validation failures do not persist partial User or Profile changes.
 

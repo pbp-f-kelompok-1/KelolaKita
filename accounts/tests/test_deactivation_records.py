@@ -18,7 +18,6 @@ class DeactivationRecordPreservationTests(TestCase):
         self.user = User.objects.create_user("owner", "owner@example.com", CURRENT,
                                              first_name="Preserved")
         self.other = User.objects.create_user("other", "other@example.com", CURRENT)
-        self.user.profile.points = 39
         self.user.profile.phone_number = "08123456789"
         self.user.profile.save()
         self.client = APIClient(enforce_csrf_checks=True)
@@ -59,7 +58,6 @@ class DeactivationRecordPreservationTests(TestCase):
         user = User.objects.get(pk=self.user.pk)
         self.assertFalse(user.is_active)
         self.assertEqual(user.first_name, "Preserved")
-        self.assertEqual(user.profile.points, 39)
         self.assertEqual(user.profile.phone_number, "08123456789")
         preserved = Pemeriksaan.objects.get(pk=submission.pk)
         self.assertEqual(preserved.pengguna_id, user.pk)

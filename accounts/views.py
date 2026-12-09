@@ -120,7 +120,6 @@ def profile(request):
                         "full_name": request.user.get_full_name() or request.user.username,
                         "username": request.user.username,
                         "role": user_profile.get_role_display(),
-                        "points": user_profile.points,
                         "avatar_url": user_profile.avatar_url,
                         "updated_at": user_profile.updated_at.isoformat(),
                         "updated_at_display": date_format(
