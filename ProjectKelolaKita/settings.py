@@ -84,13 +84,20 @@ REST_FRAMEWORK = {
     ],
 }
 
-CORS_ALLOW_ALL_ORIGINS = not PRODUCTION
-if PRODUCTION:
-    CORS_ALLOWED_ORIGINS = [
-        origin.strip()
-        for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
-        if origin.strip()
-    ]
+# "*" cannot be combined with session cookies, so keep an explicit allowlist
+# in every environment instead of CORS_ALLOW_ALL_ORIGINS.
+# shortcut: dev origins are fixed to localhost/127.0.0.1 ports 8080 and 8791;
+# extend via the CORS_ALLOWED_ORIGINS env var if the app is served elsewhere.
+DEFAULT_CORS_ORIGINS = "" if PRODUCTION else (
+    "http://localhost:8080,http://127.0.0.1:8080,"
+    "http://localhost:8791,http://127.0.0.1:8791"
+)
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
+    if origin.strip()
+]
+CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = 'ProjectKelolaKita.urls'
 
