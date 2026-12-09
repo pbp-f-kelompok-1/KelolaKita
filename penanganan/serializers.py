@@ -1,11 +1,22 @@
 from rest_framework import serializers
+from django.db import transaction
 from django.utils.html import strip_tags
 
-from .models import Pemeriksaan
+from .models import Pemeriksaan, FotoBarang
+
+MAX_FOTO_BYTES = 5 * 1024 * 1024
+
+
+class FotoBarangSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FotoBarang
+        fields = ("id", "gambar", "diunggah_pada")
 
 
 class PemeriksaanSerializer(serializers.ModelSerializer):
     pengguna = serializers.PrimaryKeyRelatedField(read_only=True)
+    foto_barang = FotoBarangSerializer(many=True, read_only=True)
+    foto = serializers.ImageField(write_only=True, required=False)
 
     def get_fields(self):
         fields = super().get_fields()
@@ -45,6 +56,27 @@ class PemeriksaanSerializer(serializers.ModelSerializer):
             return value
         return strip_tags(value).strip()
 
+    def validate_foto(self, value):
+        if value.size > MAX_FOTO_BYTES:
+            raise serializers.ValidationError("Ukuran foto maksimal 5 MB.")
+        return value
+
+    @transaction.atomic
+    def create(self, validated_data):
+        foto = validated_data.pop("foto", None)
+        pemeriksaan = super().create(validated_data)
+        if foto:
+            FotoBarang.objects.create(pemeriksaan=pemeriksaan, gambar=foto)
+        return pemeriksaan
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        foto = validated_data.pop("foto", None)
+        instance = super().update(instance, validated_data)
+        if foto:
+            FotoBarang.objects.create(pemeriksaan=instance, gambar=foto)
+        return instance
+
     class Meta:
         model = Pemeriksaan
         fields = (
@@ -57,6 +89,8 @@ class PemeriksaanSerializer(serializers.ModelSerializer):
             "kategori_penanganan",
             "rekomendasi_penanganan",
             "mitra_rekomendasi",
+            "foto_barang",
+            "foto",
             "created_at",
             "updated_at",
         )

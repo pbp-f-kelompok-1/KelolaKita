@@ -24,10 +24,10 @@ def _visible_submissions_to(user):
 def pemeriksaan_list(request):
     if request.method == "GET":
         pemeriksaan = _visible_submissions_to(request.user)
-        serializer = PemeriksaanSerializer(pemeriksaan, many=True)
+        serializer = PemeriksaanSerializer(pemeriksaan, many=True, context=_ctx(request))
         return Response(serializer.data)
 
-    serializer = PemeriksaanSerializer(data=request.data)
+    serializer = PemeriksaanSerializer(data=request.data, context=_ctx(request))
     if serializer.is_valid():
         serializer.save(pengguna=request.user)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -44,16 +44,17 @@ def pemeriksaan_detail(request, pk):
     )
 
     if request.method == "GET":
-        serializer = PemeriksaanSerializer(pemeriksaan)
+        serializer = PemeriksaanSerializer(pemeriksaan, context=_ctx(request))
         return Response(serializer.data)
 
     if request.method == "PUT":
-        serializer = PemeriksaanSerializer(pemeriksaan, data=request.data)
+        serializer = PemeriksaanSerializer(pemeriksaan, data=request.data, context=_ctx(request))
     elif request.method == "PATCH":
         serializer = PemeriksaanSerializer(
             pemeriksaan,
             data=request.data,
             partial=True,
+            context=_ctx(request),
         )
     else:
         pemeriksaan.delete()
@@ -63,3 +64,9 @@ def pemeriksaan_detail(request, pk):
         serializer.save()
         return Response(serializer.data)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+def _ctx(request):
+    return {
+        "request": request,
+        "is_manager": user_has_role(request.user, Profile.Role.MANAGER),
+    }
