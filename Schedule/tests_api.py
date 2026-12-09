@@ -1,17 +1,21 @@
 """Test API REST jadwal (`/api/v1/jadwal/`) untuk klien KelolaKita mobile."""
 
 import datetime
+import tempfile
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from Location.models import Location
-from penanganan.models import Pemeriksaan
+from penanganan.models import FotoBarang, Pemeriksaan
 from Schedule.models import Penjadwalan
 from Schedule.views import SESSION_QUOTAS
 
@@ -396,3 +400,82 @@ class JadwalDetailTests(JadwalAPITestBase):
         response = self.client.post(self.detail_url(self.booking), {}, format="json")
         self.assertEqual(response.status_code, 405)
         self.assertEqual(response.json()["code"], "method_not_allowed")
+
+
+_TINY_GIF = (
+    b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00"
+    b"\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+)
+
+
+def _photo(item, name):
+    return FotoBarang.objects.create(
+        pemeriksaan=item,
+        gambar=SimpleUploadedFile(name, _TINY_GIF, content_type="image/gif"),
+    )
+
+
+class JadwalFotoBarangTests(JadwalAPITestBase):
+    """`foto_url` pada barang berasal dari FotoBarang milik Pemeriksaan."""
+
+    def setUp(self):
+        super().setUp()
+        media = tempfile.TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        override = override_settings(MEDIA_ROOT=media.name)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def options_item(self, item):
+        data = self.client.get(self.options_url).json()
+        return next(b for b in data["barang"] if b["id"] == str(item.pk))
+
+    def test_item_without_photo_has_null_foto_url(self):
+        self.assertIsNone(self.options_item(self.item)["foto_url"])
+
+    def test_options_offer_absolute_url_of_first_uploaded_photo(self):
+        _photo(self.item, "pertama.gif")
+        _photo(self.item, "kedua.gif")
+
+        url = self.options_item(self.item)["foto_url"]
+
+        self.assertTrue(url.startswith("http://testserver/media/static/img/pertama"), url)
+        self.assertTrue(url.endswith(".gif"), url)
+
+    def test_booking_representations_include_foto_url(self):
+        _photo(self.item, "botol.gif")
+        booking = _booking([self.item], _day(4))
+
+        listed = self.client.get(self.list_url).json()["jadwal"][0]["barang"][0]
+        detailed = self.client.get(self.detail_url(booking)).json()["jadwal"]["barang"][0]
+
+        self.assertIn("/media/static/img/botol", listed["foto_url"])
+        self.assertEqual(listed["foto_url"], detailed["foto_url"])
+
+    def test_edit_options_keep_foto_url_of_booked_items(self):
+        _photo(self.item, "botol.gif")
+        booking = _booking([self.item], _day(4))
+
+        data = self.client.get(self.options_url, {"jadwal": booking.pk}).json()
+
+        self.assertIn("/media/static/img/botol", data["barang"][0]["foto_url"])
+        self.assertIn("/media/static/img/botol", data["jadwal"]["barang"][0]["foto_url"])
+
+    def test_photo_lookup_does_not_add_queries_per_item(self):
+        def count_queries():
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(self.options_url)
+                self.client.get(self.list_url)
+            return len(queries)
+
+        _photo(self.item, "satu.gif")
+        _booking([self.item], _day(4))
+        baseline = count_queries()
+
+        for index in range(3):
+            extra = _item(self.user, f"Barang {index}")
+            _photo(extra, f"foto{index}.gif")
+            _photo(extra, f"lain{index}.gif")
+            _booking([extra], _day(5 + index))
+
+        self.assertEqual(count_queries(), baseline)
