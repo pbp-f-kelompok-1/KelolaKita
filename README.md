@@ -329,7 +329,7 @@ Platform ini diharapkan dapat membantu masyarakat membangun kebiasaan pengelolaa
 |---|---|
 | Figma Design | https://www.figma.com/design/E6eEv496fcyYML29RvCyhH/KelolaKita_ProyekAkhirSemester_PBP?node-id=215-2 |
 | Deployment | https://rafa-darussalam-kelolakita.pws.cs.ui.ac.id/ |
-| Video demo | https://github.com/pbp-f-kelompok-1/KelolaKita_mobile/blob/main/docs/demo/kelolakita-demo.mp4 |
+| Video demo | https://pbp-f-kelompok-1.github.io/KelolaKita_mobile/ |
 
 ## AI Disclosure
 
