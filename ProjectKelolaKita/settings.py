@@ -86,11 +86,19 @@ REST_FRAMEWORK = {
 
 # "*" cannot be combined with session cookies, so keep an explicit allowlist
 # in every environment instead of CORS_ALLOW_ALL_ORIGINS.
+# Demo Flutter web proyek ini disajikan dari GitHub Pages, jadi origin itu
+# ikut diizinkan agar API bisa dipanggil dari browser.
 # shortcut: dev origins are fixed to localhost/127.0.0.1 ports 8080 and 8791;
 # extend via the CORS_ALLOWED_ORIGINS env var if the app is served elsewhere.
-DEFAULT_CORS_ORIGINS = "" if PRODUCTION else (
-    "http://localhost:8080,http://127.0.0.1:8080,"
-    "http://localhost:8791,http://127.0.0.1:8791"
+PAGES_ORIGIN = "https://pbp-f-kelompok-1.github.io"
+DEFAULT_CORS_ORIGINS = (
+    PAGES_ORIGIN
+    if PRODUCTION
+    else (
+        f"{PAGES_ORIGIN},"
+        "http://localhost:8080,http://127.0.0.1:8080,"
+        "http://localhost:8791,http://127.0.0.1:8791"
+    )
 )
 CORS_ALLOWED_ORIGINS = [
     origin.strip()

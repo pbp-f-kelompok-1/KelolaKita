@@ -173,6 +173,17 @@ class EducationAPITests(TestCase):
         self.assertEqual(preflight["Access-Control-Allow-Origin"], "http://localhost:8791")
         self.assertEqual(preflight["Access-Control-Allow-Credentials"], "true")
 
+        pages_preflight = self.client.options(
+            self.base + "manage/articles/",
+            HTTP_ORIGIN="https://pbp-f-kelompok-1.github.io",
+        )
+        self.assertEqual(pages_preflight.status_code, 204)
+        self.assertEqual(
+            pages_preflight["Access-Control-Allow-Origin"],
+            "https://pbp-f-kelompok-1.github.io",
+        )
+        self.assertEqual(pages_preflight["Access-Control-Allow-Credentials"], "true")
+
         evil_preflight = self.client.options(
             self.base + "manage/articles/",
             HTTP_ORIGIN="https://evil.example",
