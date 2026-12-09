@@ -23,6 +23,8 @@ from rest_framework.response import Response
 from accounts.api.base import AccountAPIView
 from Schedule.models import Penjadwalan
 from Schedule.serializers import (
+    BARANG_FOTO_PREFETCH,
+    FOTO_BARANG_PREFETCH,
     BarangRingkasSerializer,
     LokasiMitraSerializer,
     PenjadwalanSerializer,
@@ -69,7 +71,7 @@ class ScheduleAPIView(AccountAPIView):
     def get_booking(self, request, pk):
         booking = (
             _owned_bookings(request.user)
-            .prefetch_related("barang")
+            .prefetch_related("barang", BARANG_FOTO_PREFETCH)
             .select_related("lokasi_mitra")
             .filter(pk=pk)
             .first()
@@ -97,7 +99,9 @@ class ScheduleAPIView(AccountAPIView):
             raise SessionFull()
 
     def represent(self, booking):
-        return PenjadwalanSerializer(booking, context={"now": timezone.now()}).data
+        return PenjadwalanSerializer(
+            booking, context={"now": timezone.now(), "request": self.request}
+        ).data
 
 
 def _dates_with_booking(dates, booking):
@@ -172,7 +176,11 @@ class JadwalOptionsView(ScheduleAPIView):
                 }
                 for d in dates
             ],
-            "barang": BarangRingkasSerializer(items, many=True).data,
+            "barang": BarangRingkasSerializer(
+                items.prefetch_related(FOTO_BARANG_PREFETCH),
+                many=True,
+                context={"request": request},
+            ).data,
             "lokasi_mitra": LokasiMitraSerializer(_active_locations(), many=True).data,
             "kuota_per_sesi": SESSION_QUOTAS,
             "batas_ubah_jam": CANCEL_CUTOFF_HOURS,
@@ -187,7 +195,7 @@ class JadwalListView(ScheduleAPIView):
         now = timezone.now()
         bookings = (
             _owned_bookings(request.user)
-            .prefetch_related("barang")
+            .prefetch_related("barang", BARANG_FOTO_PREFETCH)
             .select_related("lokasi_mitra")
             .order_by("tanggal", "sesi", "-created_at")
         )
@@ -197,7 +205,9 @@ class JadwalListView(ScheduleAPIView):
         if filter_status:
             group = STATUS_FILTER_GROUPS[filter_status]
             bookings = [b for b in bookings if _booking_status(b, now) in group]
-        data = PenjadwalanSerializer(bookings, many=True, context={"now": now}).data
+        data = PenjadwalanSerializer(
+            bookings, many=True, context={"now": now, "request": request}
+        ).data
         return Response({"jadwal": data, "filter_status": filter_status})
 
     def post(self, request):

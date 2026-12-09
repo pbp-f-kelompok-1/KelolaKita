@@ -17,10 +17,11 @@ menyimpan, sama seperti `show_schedule`.
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from django.db.models import Prefetch
 from rest_framework import serializers
 
 from Location.models import Location
-from penanganan.models import Pemeriksaan
+from penanganan.models import FotoBarang, Pemeriksaan
 from Schedule.models import Penjadwalan, phone_validator
 from Schedule.views import PICKUP_SESSIONS, _booking_status
 
@@ -53,7 +54,17 @@ class CoordinateField(serializers.DecimalField):
         return super().to_internal_value(data)
 
 
+# Foto barang diurutkan agar "foto pertama" selalu yang pertama diunggah. Pakai
+# `FOTO_BARANG_PREFETCH` pada queryset Pemeriksaan, atau `BARANG_FOTO_PREFETCH`
+# pada queryset Penjadwalan, agar daftar barang tidak memicu query per barang.
+_FOTO_BARANG_ORDER = FotoBarang.objects.order_by("diunggah_pada", "pk")
+FOTO_BARANG_PREFETCH = Prefetch("foto_barang", queryset=_FOTO_BARANG_ORDER)
+BARANG_FOTO_PREFETCH = Prefetch("barang__foto_barang", queryset=_FOTO_BARANG_ORDER)
+
+
 class BarangRingkasSerializer(serializers.ModelSerializer):
+    foto_url = serializers.SerializerMethodField()
+
     class Meta:
         model = Pemeriksaan
         fields = (
@@ -62,8 +73,22 @@ class BarangRingkasSerializer(serializers.ModelSerializer):
             "kategori_barang",
             "kondisi_barang",
             "kategori_penanganan",
+            "foto_url",
         )
         read_only_fields = fields
+
+    def get_foto_url(self, item):
+        """URL foto pertama barang, atau `None` bila belum ada foto.
+
+        Berupa URL absolut bila `context["request"]` tersedia (sama seperti
+        `cover_url` pada API edukasi), selain itu path `/media/...`.
+        """
+        foto = next(iter(item.foto_barang.all()), None)
+        if foto is None or not foto.gambar:
+            return None
+        url = foto.gambar.url
+        request = self.context.get("request")
+        return request.build_absolute_uri(url) if request else url
 
 
 class LokasiMitraSerializer(serializers.ModelSerializer):

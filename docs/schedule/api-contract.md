@@ -83,13 +83,22 @@ selain `terjadwal` dan `selesai` diabaikan.
 - **`notes`**: opsional.
 - **`PATCH`**: field yang tidak dikirim tetap memakai nilai lama.
 
+### Bentuk `BarangRingkas`
+
+Dipakai di `opsi.barang` dan `Jadwal.barang`, berasal dari `Pemeriksaan`.
+
+- **`foto_url`**: URL absolut foto pertama barang (`FotoBarang` yang paling
+  awal diunggah), atau `null` bila barang belum punya foto. Klien harus
+  menampilkan pengganti saat `null` atau saat gambar gagal dimuat.
+
 ### Bentuk `Jadwal`
 
 ```json
 {
   "id": 12,
   "barang": [{"id": "uuid", "nama_barang": "Botol plastik", "kategori_barang": "Plastik",
-              "kondisi_barang": "Layak pakai", "kategori_penanganan": "Recycle"}],
+              "kondisi_barang": "Layak pakai", "kategori_penanganan": "Recycle",
+              "foto_url": "https://host/media/static/img/botol.jpg"}],
   "metode": "kurir", "metode_label": "Dijemput kurir",
   "tanggal": "2026-12-10", "sesi": "pagi", "sesi_label": "Pagi", "sesi_waktu": "08.00–11.30",
   "nama_penerima": "Budi Santoso", "nomor_hp": "08123456789",
