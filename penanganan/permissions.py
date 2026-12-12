@@ -21,14 +21,29 @@ class CanAccessSubmissionApi(BasePermission):
         Profile.Role.MANAGER,
         Profile.Role.PARTNER,
     )
+    write_roles = (
+        Profile.Role.USER,
+        Profile.Role.MANAGER,
+    )
     write_methods = ("POST", "PUT", "PATCH", "DELETE")
+    object_write_methods = ("PUT", "PATCH", "DELETE")
 
     def has_permission(self, request, view):
         if request.method in SAFE_METHODS:
             return user_has_role(request.user, *self.read_roles)
         if request.method in self.write_methods:
-            return user_has_role(request.user, Profile.Role.MANAGER)
+            return user_has_role(request.user, *self.write_roles)
         return False
+
+    def has_object_permission(self, request, view, obj):
+        if user_has_role(request.user, Profile.Role.MANAGER):
+            return True
+        return (
+            request.method in self.object_write_methods
+            and user_has_role(request.user, Profile.Role.USER)
+            and obj.pengguna_id == request.user.pk
+            and obj.kategori_penanganan == "Menunggu"
+        )
 
 
 class IsManager(BasePermission):

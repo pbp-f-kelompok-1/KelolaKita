@@ -120,7 +120,13 @@ class AnonymousPenangananApiTests(TestCase):
 
         self.assertEqual(self.client.get(self.list_url).status_code, 403)
 
-    def test_only_managers_can_write_through_the_api(self):
+    def test_users_and_managers_can_create_through_the_api(self):
+        payload = {
+            "nama_barang": "Barang baru",
+            "kategori_barang": "Elektronik",
+            "kondisi_barang": "Layak pakai",
+        }
+
         for role in (Profile.Role.USER, Profile.Role.PARTNER):
             account = User.objects.create_user(
                 username=f"api_writer_{role.value}"
@@ -130,24 +136,22 @@ class AnonymousPenangananApiTests(TestCase):
             self.client.force_login(account)
 
             with self.subTest(role=role, method="POST"):
+                response = self.client.post(self.list_url, payload)
                 self.assertEqual(
-                    self.client.post(self.list_url).status_code,
-                    403,
+                    response.status_code,
+                    201 if role == Profile.Role.USER else 403,
                 )
-            for method in (self.client.put, self.client.patch, self.client.delete):
-                with self.subTest(role=role, method=method.__name__):
-                    self.assertEqual(method(self.detail_url).status_code, 403)
+                if role == Profile.Role.USER:
+                    self.assertEqual(
+                        response.json()["pengguna"],
+                        account.pk,
+                    )
 
         manager = User.objects.create_user(username="api_manager_writer")
         manager.profile.role = Profile.Role.MANAGER
         manager.profile.save()
         self.client.force_login(manager)
 
-        payload = {
-            "nama_barang": "Barang baru",
-            "kategori_barang": "Elektronik",
-            "kondisi_barang": "Layak pakai",
-        }
         self.assertEqual(
             self.client.post(self.list_url, payload).status_code,
             201,
@@ -169,6 +173,56 @@ class AnonymousPenangananApiTests(TestCase):
             200,
         )
         self.assertEqual(self.client.delete(self.detail_url).status_code, 204)
+
+    def test_owner_can_edit_and_delete_own_pending_submission(self):
+        owner = self.submission.pengguna
+        owner.profile.role = Profile.Role.USER
+        owner.profile.save()
+        self.client.force_login(owner)
+
+        edit_response = self.client.patch(
+            self.detail_url,
+            {
+                "nama_barang": "Barang diperbarui",
+                "catatan_tambahan": "Catatan baru",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(edit_response.status_code, 200)
+        self.submission.refresh_from_db()
+        self.assertEqual(self.submission.nama_barang, "Barang diperbarui")
+        self.assertEqual(self.submission.catatan_tambahan, "Catatan baru")
+
+        delete_response = self.client.delete(self.detail_url)
+
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertFalse(
+            Pemeriksaan.objects.filter(pk=self.submission.pk).exists()
+        )
+
+    def test_owner_cannot_edit_or_delete_processed_submission(self):
+        owner = self.submission.pengguna
+        owner.profile.role = Profile.Role.USER
+        owner.profile.save()
+        self.submission.kategori_penanganan = "Reuse"
+        self.submission.save(update_fields=["kategori_penanganan"])
+        self.client.force_login(owner)
+
+        edit_response = self.client.patch(
+            self.detail_url,
+            {"nama_barang": "Tidak boleh berubah"},
+            content_type="application/json",
+        )
+        delete_response = self.client.delete(self.detail_url)
+
+        self.assertEqual(edit_response.status_code, 403)
+        self.assertEqual(delete_response.status_code, 403)
+        self.submission.refresh_from_db()
+        self.assertEqual(self.submission.nama_barang, "Barang API")
+        self.assertTrue(
+            Pemeriksaan.objects.filter(pk=self.submission.pk).exists()
+        )
 
 
 class PenangananPermissionTests(TestCase):
@@ -241,7 +295,7 @@ class PenangananPermissionTests(TestCase):
                             self.request(method, account),
                             None,
                         ),
-                        role == Profile.Role.MANAGER,
+                        role in (Profile.Role.USER, Profile.Role.MANAGER),
                     )
 
     def test_submission_api_denies_anonymous_and_missing_profiles(self):

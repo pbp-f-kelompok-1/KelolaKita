@@ -2,6 +2,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from accounts.models import Profile
@@ -46,6 +47,13 @@ def pemeriksaan_detail(request, pk):
     if request.method == "GET":
         serializer = PemeriksaanSerializer(pemeriksaan, context=_ctx(request))
         return Response(serializer.data)
+
+    if not CanAccessSubmissionApi().has_object_permission(
+        request,
+        None,
+        pemeriksaan,
+    ):
+        raise PermissionDenied
 
     if request.method == "PUT":
         serializer = PemeriksaanSerializer(pemeriksaan, data=request.data, context=_ctx(request))
